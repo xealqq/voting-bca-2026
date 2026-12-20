@@ -1,0 +1,10 @@
+{
+  "name": "voting-bca-2026",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Live Video Voting & Quick Count — BCA KCU Serang Year-End Celebration 2026",
+  "dependencies": {
+    "@supabase/supabase-js": "^2"
+  }
+}
