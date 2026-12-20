@@ -2,6 +2,7 @@
   const API_ENDPOINT = '/api/vote';
   const AUDIT_PIN_KEY = 'bca_2026_audit_pin_v1';
   const POSSIBLE_PIN_KEYS = [
+    'bca_vote_2026_admin_pin',
     AUDIT_PIN_KEY,
     'bca_2026_admin_pin_v1',
     'admin_pin',
@@ -25,28 +26,44 @@
   }
 
   function csvCell(val) {
-    return `"${String(val ?? '').replace(/"/g, '""')}"`;
-  }
-
-  function formatTimestamp(raw) {
-    if (!raw && raw !== 0) return '-';
-    const d = typeof raw === 'number' ? new Date(raw) : new Date(String(raw));
-    if (Number.isNaN(d.getTime())) return String(raw);
-    return d.toLocaleString('id-ID', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
+    let text = String(val ?? '');
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
   }
 
   function toEpoch(raw) {
-    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
-    if (!raw) return 0;
-    const t = Date.parse(String(raw));
-    return Number.isFinite(t) ? t : 0;
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      return raw > 1e8 && raw < 1e11 ? raw * 1000 : raw;
+    }
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) return 0;
+      if (/^\d+(\.\d+)?$/.test(trimmed)) {
+        const num = Number(trimmed);
+        return num > 1e8 && num < 1e11 ? num * 1000 : num;
+      }
+      const t = Date.parse(trimmed);
+      return Number.isFinite(t) ? t : 0;
+    }
+    return 0;
+  }
+
+  function formatTimestamp(raw) {
+    const epoch = toEpoch(raw);
+    if (!epoch) return typeof raw === 'string' && raw.trim() ? raw.trim() : '-';
+    try {
+      return `${new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZone: 'Asia/Jakarta',
+      }).format(new Date(epoch))} WIB`;
+    } catch {
+      return String(raw || '-');
+    }
   }
 
   function isSuspectName(name) {
@@ -72,7 +89,9 @@
 
   function savePin(pin) {
     try {
-      sessionStorage.setItem(AUDIT_PIN_KEY, String(pin || '').trim());
+      const clean = String(pin || '').trim();
+      sessionStorage.setItem(AUDIT_PIN_KEY, clean);
+      sessionStorage.setItem('bca_vote_2026_admin_pin', clean);
     } catch {
       // abaikan error storage
     }
@@ -88,81 +107,132 @@
 
   function buildVideoMap(state) {
     const map = {};
-    const list = Array.isArray(state?.videos)
+    const addItems = (list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach((v, idx) => {
+        if (!v || typeof v !== 'object') return;
+        const id = String(v.id || `vid-${idx + 1}`);
+        const title = String(v.title || v.name || `Video ${idx + 1}`);
+        const num = String(idx + 1).padStart(2, '0');
+        if (!map[id]) {
+          map[id] = { id, label: `#${num} ${title}`, rawTitle: title };
+        }
+      });
+    };
+    addItems(state?.videos);
+    addItems(state?.candidates);
+    return map;
+  }
+
+  function computeTotalVotes(state, apiTotal) {
+    const num = Number(apiTotal);
+    if (Number.isFinite(num) && num > 0) return num;
+    const list = Array.isArray(state?.videos) && state.videos.length > 0
       ? state.videos
       : (Array.isArray(state?.candidates) ? state.candidates : []);
-    list.forEach((v, idx) => {
-      const id = String(v?.id || `vid-${idx + 1}`);
-      const title = String(v?.title || `Video ${idx + 1}`);
-      const num = String(idx + 1).padStart(2, '0');
-      map[id] = { id, label: `#${num} ${title}`, rawTitle: title };
-    });
-    return map;
+    return list.reduce((sum, v) => sum + Number(v?.votes || 0), 0);
   }
 
   function extractEntries(state) {
     const vMap = buildVideoMap(state);
-    const votersObj = state?.voters && typeof state.voters === 'object' && !Array.isArray(state.voters)
-      ? state.voters
-      : {};
+    const votersObj =
+      state?.voters && typeof state.voters === 'object' && !Array.isArray(state.voters)
+        ? state.voters
+        : {};
+    const voterEntries = Object.entries(votersObj).filter(
+      ([, v]) => v && typeof v === 'object'
+    );
     const auditLog = Array.isArray(state?.auditLog) ? state.auditLog : [];
     const results = [];
-    const seenDevOrKey = new Set();
+    const matchedVoterKeys = new Set();
 
-    // 1. Prioritaskan state.auditLog (riwayat kronologis lengkap)
+    const inferRole = (rawRole, unit) => {
+      const r = String(rawRole || '').trim();
+      if (r) return r;
+      const u = String(unit || '').toLowerCase();
+      if (u.includes('vip') || u.includes('atasan') || u.includes('ceo')) return 'VIP';
+      return 'Peserta';
+    };
+
+    const findMatchingVoter = (devId, videoId, keyHint, epoch) => {
+      if (keyHint && votersObj[keyHint] && typeof votersObj[keyHint] === 'object') {
+        return [keyHint, votersObj[keyHint]];
+      }
+      if (devId && votersObj[devId] && typeof votersObj[devId] === 'object') {
+        return [devId, votersObj[devId]];
+      }
+      return (
+        voterEntries.find(([vk, info]) => {
+          if (matchedVoterKeys.has(vk)) return false;
+          const vDev = String(info.devId || vk.split('#')[0] || '').trim();
+          const vVid = String(info.videoId || info.candidateId || '').trim();
+          const vEpoch = toEpoch(info.at ?? info.timestamp ?? info.ts);
+          const sameDev = devId && vDev === devId;
+          const sameVid = !videoId || !vVid || vVid === videoId;
+          const closeTime = !epoch || !vEpoch || Math.abs(epoch - vEpoch) < 15000;
+          return sameDev && sameVid && closeTime;
+        }) || null
+      );
+    };
+
+    // 1. Prioritaskan state.auditLog bila terisi
     auditLog.forEach((entry, idx) => {
       if (!entry || typeof entry !== 'object') return;
       const devId = String(entry.devId || entry.deviceId || '').trim();
-      const voterFallback = devId && votersObj[devId] && typeof votersObj[devId] === 'object'
-        ? votersObj[devId]
-        : {};
-      const videoId = String(entry.videoId || entry.candidateId || voterFallback.videoId || '').trim();
-      const videoLabel =
-        (videoId && vMap[videoId]?.label) ||
-        entry.videoTitle ||
-        voterFallback.videoTitle ||
-        videoId ||
-        '-';
-      const rawTime = entry.at || entry.timestamp || entry.ts || voterFallback.at || voterFallback.ts || 0;
+      const videoId = String(entry.videoId || entry.candidateId || '').trim();
+      const epoch = toEpoch(entry.at ?? entry.timestamp ?? entry.time ?? entry.ts);
+      const matched = findMatchingVoter(devId, videoId, entry.voterKey, epoch);
+      if (matched) matchedVoterKeys.add(matched[0]);
+      const fb = matched ? matched[1] : {};
 
-      if (devId) seenDevOrKey.add(devId);
+      const finalVideoId = videoId || String(fb.videoId || fb.candidateId || '').trim();
+      const finalUnit = String(entry.unit || entry.divisi || fb.unit || '-').trim();
+      const rawTime = entry.at ?? entry.timestamp ?? entry.time ?? entry.ts ?? fb.at ?? fb.timestamp ?? fb.ts ?? 0;
+
       results.push({
+        source: 'auditLog',
         key: String(entry.id || `log-${idx}`),
         timeRaw: rawTime,
         epoch: toEpoch(rawTime),
-        name: String(entry.name || entry.nama || voterFallback.name || '-').trim(),
-        unit: String(entry.unit || entry.divisi || voterFallback.unit || '-').trim(),
-        videoId,
-        videoLabel,
-        deviceInfo: String(entry.deviceInfo || voterFallback.deviceInfo || '-').trim(),
-        devId: devId || '-',
-        ip: String(entry.ip || voterFallback.ip || '-').trim(),
+        name: String(entry.name || entry.nama || fb.name || '-').trim(),
+        role: inferRole(entry.role || fb.role, finalUnit),
+        unit: finalUnit,
+        videoId: finalVideoId,
+        videoLabel:
+          (finalVideoId && vMap[finalVideoId]?.label) ||
+          entry.videoTitle ||
+          fb.videoTitle ||
+          finalVideoId ||
+          '-',
+        deviceInfo: String(entry.deviceInfo || entry.device || fb.deviceInfo || '-').trim(),
+        devId: devId || String(fb.devId || '-').trim(),
+        ip: String(entry.ip || fb.ip || '-').trim(),
       });
     });
 
-    // 2. Tambahkan dari state.voters jika belum tercatat di auditLog
-    Object.entries(votersObj).forEach(([key, info]) => {
-      if (!info || typeof info !== 'object') return;
+    // 2. SELALU tambahkan dari state.voters yang belum tercatat di auditLog
+    voterEntries.forEach(([key, info]) => {
+      if (matchedVoterKeys.has(key)) return;
       const devId = String(info.devId || key.split('#')[0] || key).trim();
-      if (seenDevOrKey.has(devId) && auditLog.length > 0) return;
-
       const videoId = String(info.videoId || info.candidateId || '').trim();
-      const videoLabel =
-        (videoId && vMap[videoId]?.label) ||
-        info.videoTitle ||
-        videoId ||
-        '-';
-      const rawTime = info.at || info.timestamp || info.ts || 0;
+      const unit = String(info.unit || info.divisi || '-').trim();
+      const rawTime = info.at ?? info.timestamp ?? info.time ?? info.ts ?? 0;
 
       results.push({
+        source: 'voters',
         key,
         timeRaw: rawTime,
         epoch: toEpoch(rawTime),
         name: String(info.name || info.nama || '-').trim(),
-        unit: String(info.unit || info.divisi || '-').trim(),
+        role: inferRole(info.role, unit),
+        unit,
         videoId,
-        videoLabel,
-        deviceInfo: String(info.deviceInfo || '-').trim(),
+        videoLabel:
+          (videoId && vMap[videoId]?.label) ||
+          info.videoTitle ||
+          videoId ||
+          '-',
+        deviceInfo: String(info.deviceInfo || info.device || '-').trim(),
         devId: devId || '-',
         ip: String(info.ip || '-').trim(),
       });
@@ -202,7 +272,7 @@
         <div class="audit-panel-banner" id="audit-panel-banner"></div>
 
         <div class="audit-panel-filters">
-          <input type="search" id="audit-panel-search" placeholder="Cari nama, unit, video, perangkat/OS, ID perangkat, atau IP..." />
+          <input type="search" id="audit-panel-search" placeholder="Cari nama, VIP, unit, video, perangkat/OS, ID perangkat, atau IP..." />
           <select id="audit-panel-video-filter">
             <option value="ALL">Semua Video Kandidat</option>
           </select>
@@ -213,8 +283,9 @@
             <thead>
               <tr>
                 <th>No</th>
-                <th>Waktu / Jam</th>
+                <th>Waktu / Jam (WIB)</th>
                 <th>Nama Lengkap Pemilih</th>
+                <th>Role</th>
                 <th>Divisi / Unit</th>
                 <th>Video yang Dipilih</th>
                 <th>Perangkat / OS</th>
@@ -223,7 +294,7 @@
               </tr>
             </thead>
             <tbody id="audit-panel-tbody">
-              <tr><td colspan="8" class="audit-empty-cell">Tekan Refresh untuk memuat data log...</td></tr>
+              <tr><td colspan="9" class="audit-empty-cell">Tekan Refresh untuk memuat data log...</td></tr>
             </tbody>
           </table>
         </div>
@@ -293,6 +364,7 @@
       const okQuery =
         !query ||
         row.name.toLowerCase().includes(query) ||
+        row.role.toLowerCase().includes(query) ||
         row.unit.toLowerCase().includes(query) ||
         row.videoLabel.toLowerCase().includes(query) ||
         row.deviceInfo.toLowerCase().includes(query) ||
@@ -304,26 +376,33 @@
     countBadge.textContent = `Menampilkan ${filtered.length} dari ${currentEntries.length} Log (Total: ${lastTotalVotes} Suara)`;
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="audit-empty-cell">${currentEntries.length === 0 ? 'Belum ada baris detail log tersimpan di voting_state (auditLog / voters).' : 'Tidak ada data yang cocok dengan filter / pencarian.'}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" class="audit-empty-cell">${currentEntries.length === 0 ? 'Belum ada baris detail log tersimpan di voting_state (auditLog / voters).' : 'Tidak ada data yang cocok dengan filter / pencarian.'}</td></tr>`;
       return;
     }
 
-    tbody.innerHTML = filtered.map((row, idx) => {
-      const suspect = isSuspectName(row.name);
-      const shortDev = row.devId.length > 14 ? `${row.devId.slice(0, 14)}…` : row.devId;
-      return `
-        <tr class="${suspect ? 'is-suspect' : ''}">
-          <td>${idx + 1}</td>
-          <td class="audit-mono">${esc(formatTimestamp(row.timeRaw))}</td>
-          <td><strong style="color:#fff;">${esc(row.name)}</strong>${suspect ? '<span class="audit-suspect-pill">Cek</span>' : ''}</td>
-          <td>${esc(row.unit)}</td>
-          <td><span class="audit-video-badge">${esc(row.videoLabel)}</span></td>
-          <td class="audit-mono">${esc(row.deviceInfo)}</td>
-          <td class="audit-mono" title="${esc(row.devId)}">${esc(shortDev)}</td>
-          <td class="audit-mono">${esc(row.ip)}</td>
-        </tr>
-      `;
-    }).join('');
+    tbody.innerHTML = filtered
+      .map((row, idx) => {
+        const isVip = String(row.role || '').toUpperCase().includes('VIP');
+        const suspect = !isVip && isSuspectName(row.name);
+        const shortDev = row.devId.length > 14 ? `${row.devId.slice(0, 14)}…` : row.devId;
+        const roleBadge = isVip
+          ? '<span class="audit-video-badge" style="background:rgba(245,184,65,0.2);color:#fcd34d;border-color:rgba(245,184,65,0.45);">👑 VIP</span>'
+          : esc(row.role || 'Peserta');
+        return `
+          <tr class="${suspect ? 'is-suspect' : ''}">
+            <td>${idx + 1}</td>
+            <td class="audit-mono">${esc(formatTimestamp(row.timeRaw))}</td>
+            <td><strong style="color:#fff;">${esc(row.name)}</strong>${suspect ? '<span class="audit-suspect-pill">Cek</span>' : ''}</td>
+            <td>${roleBadge}</td>
+            <td>${esc(row.unit)}</td>
+            <td><span class="audit-video-badge">${esc(row.videoLabel)}</span></td>
+            <td class="audit-mono">${esc(row.deviceInfo)}</td>
+            <td class="audit-mono" title="${esc(row.devId)}">${esc(shortDev)}</td>
+            <td class="audit-mono">${esc(row.ip)}</td>
+          </tr>
+        `;
+      })
+      .join('');
   }
 
   async function loadAuditData(silentWhenNoPin, explicitPin) {
@@ -339,13 +418,13 @@
       if (!silentWhenNoPin) {
         pinErr.textContent = 'Silakan masukkan PIN Admin dulu untuk memuat data log.';
       }
-      tbody.innerHTML = '<tr><td colspan="8" class="audit-empty-cell">Menunggu verifikasi PIN Admin...</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="audit-empty-cell">Menunggu verifikasi PIN Admin...</td></tr>';
       return;
     }
 
     refreshBtn.disabled = true;
     refreshBtn.textContent = '⏳ Memuat...';
-    tbody.innerHTML = '<tr><td colspan="8" class="audit-empty-cell">Memuat data log dari server...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="audit-empty-cell">Memuat data log dari server...</td></tr>';
 
     try {
       const res = await fetch(`${API_ENDPOINT}?admin=1&t=${Date.now()}`, {
@@ -359,26 +438,26 @@
         clearSavedAuditPin();
         pinBox.classList.add('is-visible');
         pinErr.textContent = data.error || 'PIN Admin salah. Periksa sesuai ADMIN_PIN di Vercel.';
-        tbody.innerHTML = '<tr><td colspan="8" class="audit-empty-cell">Akses ditolak — masukkan PIN Admin yang benar.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="audit-empty-cell">Akses ditolak — masukkan PIN Admin yang benar.</td></tr>';
         return;
       }
 
       if (!res.ok || !data.ok || !data.state) {
-        tbody.innerHTML = `<tr><td colspan="8" class="audit-empty-cell">Gagal memuat log: ${esc(data.error || `HTTP ${res.status}`)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="audit-empty-cell">Gagal memuat log: ${esc(data.error || `HTTP ${res.status}`)}</td></tr>`;
         return;
       }
 
       pinBox.classList.remove('is-visible');
       pinErr.textContent = '';
       lastState = data.state;
-      lastTotalVotes = Number(data.totalVotes || 0);
+      lastTotalVotes = computeTotalVotes(lastState, data.totalVotes);
       const parsed = extractEntries(lastState);
       currentEntries = parsed.entries;
       videoMap = parsed.vMap;
       renderFilterOptions();
       renderTable();
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="8" class="audit-empty-cell">Koneksi error: ${esc(err.message || err)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" class="audit-empty-cell">Koneksi error: ${esc(err.message || err)}</td></tr>`;
     } finally {
       refreshBtn.disabled = false;
       refreshBtn.textContent = '🔄 Refresh';
@@ -392,26 +471,34 @@
     }
     const header = [
       'No',
-      'Waktu Vote',
+      'Waktu Vote (WIB)',
       'Nama Lengkap Pemilih',
+      'Role',
       'Divisi / Unit',
       'Video yang Dipilih',
       'Perangkat / OS',
       'ID Perangkat',
       'IP Address',
+      'Sumber Data',
     ];
     const rows = [header.map(csvCell).join(',')];
     currentEntries.forEach((r, idx) => {
-      rows.push([
-        idx + 1,
-        formatTimestamp(r.timeRaw),
-        r.name,
-        r.unit,
-        r.videoLabel,
-        r.deviceInfo,
-        r.devId,
-        r.ip,
-      ].map(csvCell).join(','));
+      rows.push(
+        [
+          idx + 1,
+          formatTimestamp(r.timeRaw),
+          r.name,
+          r.role,
+          r.unit,
+          r.videoLabel,
+          r.deviceInfo,
+          r.devId,
+          r.ip,
+          r.source,
+        ]
+          .map(csvCell)
+          .join(',')
+      );
     });
 
     const blob = new Blob([`\uFEFF${rows.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
