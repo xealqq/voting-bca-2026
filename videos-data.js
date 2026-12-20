@@ -9,11 +9,11 @@
   function extractDriveId(input) {
     const raw = String(input || '').trim();
     if (!raw) return '';
-    if (DRIVE_ID_REGEX.test(raw) && !YOUTUBE_ID_REGEX.test(raw)) return raw;
     if (/youtube\.com|youtu\.be/i.test(raw)) return '';
+    if (DRIVE_ID_REGEX.test(raw) && !YOUTUBE_ID_REGEX.test(raw)) return raw;
 
     const patterns = [
-      /\/file\/d\/([a-zA-Z0-9_-]+)/i,
+      /\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/i,
       /\/d\/([a-zA-Z0-9_-]+)/i,
       /[?&]id=([a-zA-Z0-9_-]+)/i,
     ];
