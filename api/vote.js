@@ -7,6 +7,32 @@ function cleanEnv(value) {
     .replace(/^['"]|['"]$/g, '');
 }
 
+function detectSupabaseKeyRole(key) {
+  const k = cleanEnv(key);
+  if (!k) return 'missing';
+  if (k.startsWith('sb_publishable_')) return 'publishable';
+  if (k.startsWith('sb_secret_')) return 'secret';
+
+  const parts = k.split('.');
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      return String(payload?.role || 'unknown');
+    } catch {
+      return 'unknown';
+    }
+  }
+  return 'unknown';
+}
+
+function formatDbError(error, fallback = 'Terjadi kesalahan database.') {
+  const msg = String(error?.message || fallback);
+  if (error?.code === '42501' || /permission denied/i.test(msg)) {
+    return `${msg} — Jalankan SQL GRANT service_role pada database dan pastikan SUPABASE_SERVICE_ROLE_KEY di Vercel memakai kunci service_role/secret (bukan anon/publishable).`;
+  }
+  return msg;
+}
+
 const ACTIVE_STATE_ID = cleanEnv(process.env.ACTIVE_STATE_ID) || 'main_2026';
 
 function getSupabaseAdmin() {
@@ -14,6 +40,13 @@ function getSupabaseAdmin() {
   const serviceKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY);
   if (!rawUrl || !serviceKey) {
     throw new Error('SUPABASE_URL atau SUPABASE_SERVICE_ROLE_KEY belum diset di Vercel.');
+  }
+
+  const keyRole = detectSupabaseKeyRole(serviceKey);
+  if (keyRole === 'anon' || keyRole === 'publishable') {
+    throw new Error(
+      'SUPABASE_SERVICE_ROLE_KEY di Vercel saat ini berisi kunci anon/publishable, bukan service_role/secret key. Ganti di Vercel → Settings → Environment Variables lalu Redeploy.'
+    );
   }
 
   let cleanOrigin;
@@ -40,7 +73,10 @@ function isAuthorizedAdmin(req) {
 
 function parseBody(req) {
   if (!req.body) return {};
-  if (typeof req.body === 'string') return JSON.parse(req.body);
+  if (typeof req.body === 'string') {
+    const trimmed = req.body.trim();
+    return trimmed ? JSON.parse(trimmed) : {};
+  }
   return req.body;
 }
 
@@ -49,6 +85,7 @@ function extractClientIp(req) {
     req.headers['x-vercel-forwarded-for'] ||
     req.headers['x-forwarded-for'] ||
     req.headers['x-real-ip'] ||
+    req.headers['cf-connecting-ip'] ||
     '';
   const first = String(forwarded).split(',')[0].trim();
   if (first) return first;
@@ -90,6 +127,13 @@ function maskName(name) {
     .join(' ');
 }
 
+function getMediaList(state) {
+  if (!state || typeof state !== 'object') return [];
+  if (Array.isArray(state.videos) && state.videos.length > 0) return state.videos;
+  if (Array.isArray(state.candidates) && state.candidates.length > 0) return state.candidates;
+  return Array.isArray(state.videos) ? state.videos : [];
+}
+
 function sanitizeVideosInput(videos) {
   if (!Array.isArray(videos)) return [];
   return videos
@@ -97,7 +141,7 @@ function sanitizeVideosInput(videos) {
       const id = String(v?.id || `vid-${idx + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '-');
       const title = String(v?.title || '').trim();
       const team = String(v?.team || '').trim();
-      const driveUrl = String(v?.driveUrl || '').trim();
+      const driveUrl = String(v?.driveUrl || v?.url || '').trim();
       const driveId = String(v?.driveId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
       const votes = Math.max(0, Number.parseInt(v?.votes ?? 0, 10) || 0);
       if (!title) return null;
@@ -106,11 +150,28 @@ function sanitizeVideosInput(videos) {
     .filter(Boolean);
 }
 
+function findVoterRecord(voters, devId) {
+  const safeDevId = String(devId || '').trim();
+  if (!safeDevId) return null;
+  if (voters[safeDevId] && typeof voters[safeDevId] === 'object') {
+    return voters[safeDevId];
+  }
+  if (safeDevId.length < 6) return null;
+  const legacyMatch = Object.entries(voters).find(
+    ([key, val]) =>
+      val &&
+      typeof val === 'object' &&
+      (key.startsWith(`${safeDevId}#`) || String(val.devId || '').trim() === safeDevId)
+  );
+  return legacyMatch ? legacyMatch[1] : null;
+}
+
 function buildPublicPayload(state, devId) {
-  const rawVideos = Array.isArray(state?.videos) ? state.videos : [];
-  const voters = state?.voters && typeof state.voters === 'object' && !Array.isArray(state.voters)
-    ? state.voters
-    : {};
+  const rawVideos = getMediaList(state);
+  const voters =
+    state?.voters && typeof state.voters === 'object' && !Array.isArray(state.voters)
+      ? state.voters
+      : {};
   const auditLog = Array.isArray(state?.auditLog) ? state.auditLog : [];
 
   const isOpen = Boolean(state?.isOpen);
@@ -119,17 +180,21 @@ function buildPublicPayload(state, devId) {
   const canSeeScores = showQuickCount || showWinnerReveal;
 
   const totalVotes = rawVideos.reduce((sum, v) => sum + (Number(v?.votes) || 0), 0);
-  const safeDevId = String(devId || '').trim();
-  const voterRecord = safeDevId ? voters[safeDevId] : null;
+  const voterRecord = findVoterRecord(voters, devId);
 
   const videos = rawVideos.map((v, idx) => ({
     id: v.id || `vid-${idx + 1}`,
     title: v.title || `Video ${idx + 1}`,
     team: v.team || '',
-    driveUrl: v.driveUrl || '',
+    driveUrl: v.driveUrl || v.url || '',
     driveId: v.driveId || '',
     votes: canSeeScores ? Number(v.votes || 0) : null,
   }));
+
+  const chosenId = voterRecord?.videoId || voterRecord?.candidateId || '';
+  const votedForTitle =
+    voterRecord?.videoTitle ||
+    (chosenId ? videos.find((v) => v.id === chosenId)?.title || null : null);
 
   // Publik hanya menerima 8 feed ter-mask tanpa pilihan video
   const recentFeed = auditLog
@@ -160,7 +225,7 @@ function buildPublicPayload(state, devId) {
     videos,
     recentFeed,
     hasVoted: Boolean(voterRecord),
-    votedForTitle: voterRecord?.videoTitle || null,
+    votedForTitle,
     updatedAt: state?.updatedAt || null,
   };
 }
@@ -191,7 +256,7 @@ export default async function handler(req, res) {
     if (error) {
       return res.status(500).json({
         ok: false,
-        error: `Gagal membaca database: ${error.message}`,
+        error: `Gagal membaca database: ${formatDbError(error)}`,
         code: error.code || null,
       });
     }
@@ -205,7 +270,7 @@ export default async function handler(req, res) {
 
     if (wantsAdmin) {
       const state = data.state;
-      const rawVideos = Array.isArray(state.videos) ? state.videos : [];
+      const rawVideos = getMediaList(state);
       const totalVotes = rawVideos.reduce((sum, v) => sum + (Number(v?.votes) || 0), 0);
       return res.status(200).json({
         ok: true,
@@ -255,25 +320,25 @@ export default async function handler(req, res) {
       });
 
       if (error) {
-        const msg = error.message || 'Gagal mencatat suara.';
+        const msg = formatDbError(error, 'Gagal mencatat suara.');
         const isDuplicate = msg.includes('DUPLICATE_VOTE:');
         return res.status(isDuplicate ? 409 : 400).json({
           ok: false,
           error: msg.replace('DUPLICATE_VOTE:', '').trim(),
+          code: error.code || null,
         });
       }
 
-      // Simpan IP & Perangkat/OS secara non-blocking agar vote tetap sukses walau SQL tambahan belum dijalankan
-      try {
-        await supabase.rpc('attach_vote_meta', {
-          p_active_id: ACTIVE_STATE_ID,
-          p_dev_id: devId,
-          p_ip: clientIp,
-          p_device_info: deviceInfo,
-          p_user_agent: userAgent,
-        });
-      } catch {
-        // Lewati jika RPC belum dipasang
+      // Simpan IP & Perangkat/OS secara non-blocking agar vote tetap sukses
+      const { error: metaError } = await supabase.rpc('attach_vote_meta', {
+        p_active_id: ACTIVE_STATE_ID,
+        p_dev_id: devId,
+        p_ip: clientIp,
+        p_device_info: deviceInfo,
+        p_user_agent: userAgent,
+      });
+      if (metaError) {
+        console.warn('[attach_vote_meta] gagal:', metaError.code, metaError.message);
       }
 
       return res.status(200).json(data);
@@ -302,7 +367,11 @@ export default async function handler(req, res) {
       });
 
       if (error) {
-        return res.status(400).json({ ok: false, error: error.message });
+        return res.status(400).json({
+          ok: false,
+          error: formatDbError(error, 'Gagal memperbarui state admin.'),
+          code: error.code || null,
+        });
       }
       return res.status(200).json(data);
     }
