@@ -29,8 +29,8 @@ function getSupabaseAdmin() {
 }
 
 function isAuthorizedAdmin(req) {
-  const configuredPin = process.env.ADMIN_PIN || '';
-  const incomingPin = String(req.headers['x-admin-pin'] || '');
+  const configuredPin = cleanEnv(process.env.ADMIN_PIN);
+  const incomingPin = String(req.headers['x-admin-pin'] || '').trim();
   if (!configuredPin || !incomingPin) return false;
   const expectedBuf = Buffer.from(configuredPin, 'utf8');
   const actualBuf = Buffer.from(incomingPin, 'utf8');
@@ -42,6 +42,42 @@ function parseBody(req) {
   if (!req.body) return {};
   if (typeof req.body === 'string') return JSON.parse(req.body);
   return req.body;
+}
+
+function extractClientIp(req) {
+  const forwarded =
+    req.headers['x-vercel-forwarded-for'] ||
+    req.headers['x-forwarded-for'] ||
+    req.headers['x-real-ip'] ||
+    '';
+  const first = String(forwarded).split(',')[0].trim();
+  if (first) return first;
+  return String(req.socket?.remoteAddress || '-').replace(/^::ffff:/, '') || '-';
+}
+
+function parseDeviceInfo(uaRaw) {
+  const ua = String(uaRaw || '');
+  if (!ua) return '-';
+
+  let os = 'Lainnya';
+  if (/iPhone/i.test(ua)) os = 'iPhone (iOS)';
+  else if (/iPad/i.test(ua)) os = 'iPad (iOS)';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows NT/i.test(ua)) os = 'Windows';
+  else if (/Macintosh|Mac OS X/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Browser';
+  if (/WhatsApp/i.test(ua)) browser = 'WhatsApp';
+  else if (/Instagram/i.test(ua)) browser = 'Instagram';
+  else if (/FBAN|FBAV/i.test(ua)) browser = 'Facebook';
+  else if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+  else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua)) browser = 'Safari';
+
+  return `${browser} • ${os}`;
 }
 
 function maskName(name) {
@@ -95,7 +131,7 @@ function buildPublicPayload(state, devId) {
     votes: canSeeScores ? Number(v.votes || 0) : null,
   }));
 
-  // Hanya kirim 8 entri terakhir yang di-mask (tanpa pilihan video agar tally tetap rahasia)
+  // Publik hanya menerima 8 feed ter-mask tanpa pilihan video
   const recentFeed = auditLog
     .slice(-8)
     .reverse()
@@ -139,7 +175,7 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok: false, error: err.message });
   }
 
-  // GET: State publik atau Admin lengkap (?admin=1)
+  // GET: State publik atau Admin lengkap (?admin=1 + header x-admin-pin)
   if (req.method === 'GET') {
     const wantsAdmin = String(req.query?.admin || '') === '1';
     if (wantsAdmin && !isAuthorizedAdmin(req)) {
@@ -206,6 +242,10 @@ export default async function handler(req, res) {
         });
       }
 
+      const clientIp = extractClientIp(req);
+      const userAgent = String(req.headers['user-agent'] || '').slice(0, 260);
+      const deviceInfo = parseDeviceInfo(userAgent);
+
       const { data, error } = await supabase.rpc('cast_vote_atomic', {
         p_active_id: ACTIVE_STATE_ID,
         p_video_id: videoId,
@@ -222,6 +262,20 @@ export default async function handler(req, res) {
           error: msg.replace('DUPLICATE_VOTE:', '').trim(),
         });
       }
+
+      // Simpan IP & Perangkat/OS secara non-blocking agar vote tetap sukses walau SQL tambahan belum dijalankan
+      try {
+        await supabase.rpc('attach_vote_meta', {
+          p_active_id: ACTIVE_STATE_ID,
+          p_dev_id: devId,
+          p_ip: clientIp,
+          p_device_info: deviceInfo,
+          p_user_agent: userAgent,
+        });
+      } catch {
+        // Lewati jika RPC belum dipasang
+      }
+
       return res.status(200).json(data);
     }
 
