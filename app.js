@@ -15,12 +15,21 @@
   let initialLoadDone = false;
   const seenFeedIds = new Set();
 
-  // Kontrol countdown agar tidak berjalan berulang untuk token yang sama
+  // Kontrol countdown sebelum voting dibuka
   let lastCountdownToken = null;
   let countdownTimer = null;
 
-  // Kontrol podium reveal (3 -> 2 -> 1)
+  // Kontrol podium reveal & animasi juara
   let revealStep = 0;
+  let isRevealing = false;
+  let suspenseTimer = null;
+  let revealedRanks = new Set();
+  let newlyRevealedRank = null;
+  let lastWinnersSession = '';
+
+  // Konfeti canvas state
+  let confettiAnimId = null;
+  let confettiParticles = [];
 
   // Cache iframe yang sudah dibuka agar HP tidak berat
   const openedVideoIds = new Set();
@@ -93,6 +102,22 @@
     return Array.isArray(state.videos) ? state.videos : [];
   }
 
+  function getVideoLabel(v, idx) {
+    if (!v || typeof v !== 'object') return '';
+    if (Object.prototype.hasOwnProperty.call(v, 'label')) {
+      return String(v.label ?? '').trim();
+    }
+    return `VIDEO #${idx + 1}`;
+  }
+
+  function getVideoDisplayName(v, idx) {
+    if (!v || typeof v !== 'object') return `Video #${idx + 1}`;
+    const title = String(v.title ?? '').trim();
+    const label = getVideoLabel(v, idx);
+    const team = String(v.team ?? '').trim();
+    return title || label || team || `Video #${idx + 1}`;
+  }
+
   function buildMediaMap(state) {
     const map = {};
     const addItems = (arr) => {
@@ -100,7 +125,7 @@
       arr.forEach((item, idx) => {
         if (!item || typeof item !== 'object') return;
         const id = String(item.id || `vid-${idx + 1}`);
-        const title = String(item.title || item.name || item.label || `Video ${idx + 1}`);
+        const title = getVideoDisplayName(item, idx);
         const num = String(idx + 1).padStart(2, '0');
         if (!map[id]) {
           map[id] = { id, title, label: `#${num} ${title}` };
@@ -112,11 +137,27 @@
     return map;
   }
 
+  function isVipVoter(role, unit) {
+    const r = String(role || '').trim().toUpperCase();
+    const u = String(unit || '').trim().toLowerCase();
+    return r === 'VIP' || r.includes('VIP') || u.includes('vip') || u.includes('atasan') || u.includes('ceo');
+  }
+
+  function buildVoterIdKey(name, unit) {
+    const n = String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const u = String(unit || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    return `${n}|${u}`;
+  }
+
   function extractUnifiedLogs(state) {
     const mediaMap = buildMediaMap(state);
     const votersObj =
       state?.voters && typeof state.voters === 'object' && !Array.isArray(state.voters)
         ? state.voters
+        : {};
+    const resetCounts =
+      state?.resetCounts && typeof state.resetCounts === 'object' && !Array.isArray(state.resetCounts)
+        ? state.resetCounts
         : {};
     const voterEntries = Object.entries(votersObj).filter(
       ([, v]) => v && typeof v === 'object'
@@ -128,9 +169,7 @@
     const inferRole = (rawRole, unit) => {
       const r = String(rawRole || '').trim();
       if (r) return r;
-      const u = String(unit || '').toLowerCase();
-      if (u.includes('vip') || u.includes('atasan') || u.includes('ceo')) return 'VIP';
-      return 'Peserta';
+      return isVipVoter('', unit) ? 'VIP' : 'Peserta';
     };
 
     const findMatchingVoter = (devId, videoId, keyHint, epoch) => {
@@ -154,7 +193,7 @@
       );
     };
 
-    // 1. Baca auditLog (jika ada) dan lengkapi data IP/device/role dari voters
+    // 1. Baca auditLog dan lengkapi dengan info dari voters
     auditArr.forEach((entry, idx) => {
       if (!entry || typeof entry !== 'object') return;
       const devId = String(entry.devId || entry.deviceId || '').trim();
@@ -165,16 +204,25 @@
       const fb = matched ? matched[1] : {};
 
       const finalVideoId = videoId || String(fb.videoId || fb.candidateId || '').trim();
+      const finalName = String(entry.name || entry.nama || fb.name || '-').trim();
       const finalUnit = String(entry.unit || entry.divisi || fb.unit || '-').trim();
+      const finalRole = inferRole(entry.role || fb.role, finalUnit);
+      const vip = isVipVoter(finalRole, finalUnit);
+      const maxReset = vip ? 3 : 1;
+      const usedReset = Number(resetCounts[buildVoterIdKey(finalName, finalUnit)] || 0);
       const rawTime = entry.at ?? entry.timestamp ?? entry.time ?? entry.ts ?? fb.at ?? fb.timestamp ?? fb.ts ?? 0;
 
       rows.push({
         source: 'auditLog',
-        canDelete: Boolean(entry.id),
-        id: String(entry.id || `log-${idx}`),
+        voteId: String(entry.id || ''),
         voterKey: matched ? matched[0] : '',
-        name: String(entry.name || entry.nama || fb.name || '-').trim(),
-        role: inferRole(entry.role || fb.role, finalUnit),
+        rowKey: String(entry.id || `log-${idx}`),
+        name: finalName,
+        role: finalRole,
+        isVip: vip,
+        maxReset,
+        usedReset,
+        resetLeft: Math.max(0, maxReset - usedReset),
         unit: finalUnit,
         videoId: finalVideoId,
         videoTitle:
@@ -191,21 +239,30 @@
       });
     });
 
-    // 2. SELALU baca voters yang belum tercakup di auditLog (termasuk saat auditLog = [])
+    // 2. SELALU baca voters yang belum tercakup di auditLog (termasuk 59 data lama)
     voterEntries.forEach(([entryKey, info]) => {
       if (matchedVoterKeys.has(entryKey)) return;
       const devId = String(info.devId || entryKey.split('#')[0] || entryKey).trim();
       const videoId = String(info.videoId || info.candidateId || '').trim();
+      const name = String(info.name || info.nama || '-').trim();
       const unit = String(info.unit || info.divisi || '-').trim();
+      const role = inferRole(info.role, unit);
+      const vip = isVipVoter(role, unit);
+      const maxReset = vip ? 3 : 1;
+      const usedReset = Number(resetCounts[buildVoterIdKey(name, unit)] || 0);
       const rawTime = info.at ?? info.timestamp ?? info.time ?? info.ts ?? 0;
 
       rows.push({
         source: 'voters',
-        canDelete: false,
-        id: '',
+        voteId: '',
         voterKey: entryKey,
-        name: String(info.name || info.nama || '-').trim(),
-        role: inferRole(info.role, unit),
+        rowKey: entryKey,
+        name,
+        role,
+        isVip: vip,
+        maxReset,
+        usedReset,
+        resetLeft: Math.max(0, maxReset - usedReset),
         unit,
         videoId,
         videoTitle:
@@ -266,7 +323,11 @@
     });
     const dock = document.getElementById('submitDock');
     if (dock) {
-      dock.hidden = tabName !== 'vote' || !publicState?.isOpen || publicState?.hasVoted;
+      dock.hidden =
+        tabName !== 'vote' ||
+        !publicState?.isOpen ||
+        Boolean(publicState?.videosHidden) ||
+        Boolean(publicState?.hasVoted);
     }
     if (tabName === 'admin' && adminPin) {
       fetchAdminState().catch(() => {});
@@ -293,7 +354,7 @@
 
     const openAtIso = state?.openAt;
     const token = state?.countdownStartedAt;
-    if (!state?.isOpen || !openAtIso || !token) {
+    if (!state?.isOpen || !openAtIso || !token || state?.videosHidden) {
       if (countdownTimer) {
         clearInterval(countdownTimer);
         countdownTimer = null;
@@ -365,29 +426,47 @@
   function renderHeader(state) {
     document.getElementById('sessionBadge').textContent = state.activeSessionLabel || 'Sesi Voting';
     const statusPill = document.getElementById('statusBadge');
-    statusPill.textContent = state.isOpen ? 'DIBUKA' : 'DITUTUP';
-    statusPill.className = `status-pill ${state.isOpen ? 'status-open' : 'status-closed'}`;
+    if (state.videosHidden) {
+      statusPill.textContent = 'VIDEO DIKUNCI';
+      statusPill.className = 'status-pill status-closed';
+    } else {
+      statusPill.textContent = state.isOpen ? 'DIBUKA' : 'DITUTUP';
+      statusPill.className = `status-pill ${state.isOpen ? 'status-open' : 'status-closed'}`;
+    }
     document.getElementById('totalVotesBadge').textContent = `${state.totalVotes || 0} Suara`;
   }
 
   function renderVoteTab(state) {
+    const hiddenByAdminNotice = document.getElementById('voterVideosHiddenNotice');
     const closedNotice = document.getElementById('voterClosedNotice');
     const countdownNotice = document.getElementById('voterCountdownNotice');
     const alreadyCard = document.getElementById('alreadyVotedCard');
     const alreadyInfo = document.getElementById('alreadyVotedInfo');
     const voterForm = document.getElementById('voterForm');
+    const voteToolbar = document.getElementById('voteToolbar');
+    const grid = document.getElementById('videoGrid');
     const dock = document.getElementById('submitDock');
     const submitBtn = document.getElementById('btnSubmitVote');
     const selectedBanner = document.getElementById('selectedVideoBanner');
 
+    const videosHidden = Boolean(state.videosHidden);
     const isCountingDown = Boolean(
       state.isOpen && state.openAt && new Date(state.openAt).getTime() > estimatedServerNowMs()
     );
 
-    closedNotice.hidden = state.isOpen;
-    countdownNotice.hidden = !isCountingDown;
-    alreadyCard.hidden = !state.hasVoted;
-    voterForm.hidden = state.hasVoted;
+    if (hiddenByAdminNotice) hiddenByAdminNotice.hidden = !videosHidden;
+    if (closedNotice) closedNotice.hidden = videosHidden || state.isOpen;
+    if (countdownNotice) countdownNotice.hidden = videosHidden || !isCountingDown;
+    if (alreadyCard) alreadyCard.hidden = videosHidden || !state.hasVoted;
+    if (voterForm) voterForm.hidden = videosHidden || state.hasVoted;
+    if (voteToolbar) voteToolbar.hidden = videosHidden;
+    if (grid) grid.hidden = videosHidden;
+
+    if (videosHidden) {
+      if (dock) dock.hidden = true;
+      selectedVideoId = null;
+      return;
+    }
 
     if (state.hasVoted) {
       alreadyInfo.textContent = state.votedForTitle
@@ -402,10 +481,13 @@
     const videos = getMediaList(state);
     const query = (document.getElementById('searchVideoInput')?.value || '').trim().toLowerCase();
     const filtered = query
-      ? videos.filter((v) => `${v.title} ${v.team}`.toLowerCase().includes(query))
+      ? videos.filter((v, idx) =>
+          `${getVideoLabel(v, idx)} ${v.title || ''} ${v.team || ''} ${v.description || ''}`
+            .toLowerCase()
+            .includes(query)
+        )
       : videos;
 
-    const grid = document.getElementById('videoGrid');
     if (videos.length === 0) {
       grid.innerHTML =
         '<div class="card empty-state">Belum ada video kandidat di sesi ini. Admin dapat mengisi dari tab Admin Panitia.</div>';
@@ -421,34 +503,61 @@
 
     grid.innerHTML = filtered
       .map((v) => {
-        const originalIdx = videos.findIndex((x) => x.id === v.id) + 1;
+        const originalIdx = videos.findIndex((x) => x.id === v.id);
         const isSelected = selectedVideoId === v.id;
         const rawLink = v.driveUrl || v.url || '';
-        const driveId = v.driveId || window.VideoHelpers?.extractDriveId(rawLink) || '';
-        const previewUrl = window.VideoHelpers?.toDrivePreviewUrl(driveId) || '';
-        const viewUrl = window.VideoHelpers?.toDriveViewUrl(driveId, rawLink) || '';
+        const embed = window.VideoHelpers?.getVideoEmbedInfo(rawLink, v.driveId) || {
+          type: 'none',
+          embedUrl: '',
+          externalUrl: '',
+          buttonLabel: '',
+        };
         const isOpened = openedVideoIds.has(v.id);
 
-        const mediaHtml = previewUrl
-          ? isOpened
-            ? `<iframe src="${escapeHtml(previewUrl)}" allow="autoplay; fullscreen" loading="lazy" title="${escapeHtml(v.title)}"></iframe>`
+        let mediaHtml = '<div class="video-placeholder"><span>Link video belum tersedia</span></div>';
+        if (embed.type === 'mp4' && embed.embedUrl) {
+          mediaHtml = isOpened
+            ? `<video controls playsinline preload="metadata" src="${escapeHtml(embed.embedUrl)}"></video>`
             : `<div class="video-placeholder">
-                 <span>Video siap diputar (Google Drive)</span>
+                 <span>Video MP4 siap diputar</span>
                  <button type="button" class="btn btn-ghost btn-sm" data-open-video="${escapeHtml(v.id)}">Putar Video</button>
-               </div>`
-          : `<div class="video-placeholder"><span>Link video belum tersedia</span></div>`;
+               </div>`;
+        } else if ((embed.type === 'drive' || embed.type === 'youtube') && embed.embedUrl) {
+          const sourceLabel = embed.type === 'youtube' ? 'YouTube' : 'Google Drive';
+          mediaHtml = isOpened
+            ? `<iframe src="${escapeHtml(embed.embedUrl)}" allow="autoplay; fullscreen" loading="lazy" title="${escapeHtml(getVideoDisplayName(v, originalIdx))}"></iframe>`
+            : `<div class="video-placeholder">
+                 <span>Video siap diputar (${sourceLabel})</span>
+                 <button type="button" class="btn btn-ghost btn-sm" data-open-video="${escapeHtml(v.id)}">Putar Video</button>
+               </div>`;
+        } else if (embed.type === 'external' && embed.externalUrl) {
+          mediaHtml = `<div class="video-placeholder">
+            <span>Link video eksternal tersedia</span>
+            <a class="btn btn-ghost btn-sm" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(embed.buttonLabel || 'Buka Link')}</a>
+          </div>`;
+        }
 
-        const canPick = state.isOpen && !state.hasVoted && !isCountingDown;
+        const canPick = state.isOpen && !state.hasVoted && !isCountingDown && !videosHidden;
+
+        const labelText = getVideoLabel(v, originalIdx);
+        const titleText = String(v.title ?? '').trim();
+        const teamText = String(v.team ?? '').trim();
+        const descText = String(v.description ?? '').trim();
+        const hasMetaBelow = Boolean(labelText || titleText || teamText || descText);
+
+        const metaHtml = hasMetaBelow
+          ? `<div class="video-meta-below">
+               ${labelText ? `<div class="video-num">${escapeHtml(labelText)}</div>` : ''}
+               ${titleText ? `<h3 class="video-title">${escapeHtml(titleText)}</h3>` : ''}
+               ${teamText ? `<div class="video-team">${escapeHtml(teamText)}</div>` : ''}
+               ${descText ? `<div class="video-desc">${escapeHtml(descText)}</div>` : ''}
+             </div>`
+          : '';
 
         return `
           <article class="video-card ${isSelected ? 'selected' : ''}">
-            <div>
-              <div class="video-num">VIDEO #${originalIdx}</div>
-              <h3 class="video-title">${escapeHtml(v.title)}</h3>
-              <div class="video-team">${escapeHtml(v.team || 'Peserta BCA KCU Serang')}</div>
-            </div>
             <div class="video-frame-wrap">${mediaHtml}</div>
-            <div class="video-card-actions">
+            <div class="video-card-actions-stack">
               <button
                 type="button"
                 class="btn ${isSelected ? 'btn-primary' : 'btn-ghost'} btn-sm btn-pick"
@@ -458,19 +567,21 @@
                 ${isSelected ? 'Dipilih ✓' : 'Pilih Video Ini'}
               </button>
               ${
-                viewUrl
-                  ? `<a class="btn btn-ghost btn-sm" href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener noreferrer">Buka Drive</a>`
+                embed.externalUrl
+                  ? `<a class="btn btn-ghost btn-sm btn-open-drive" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(embed.buttonLabel || 'Buka Drive')}</a>`
                   : ''
               }
             </div>
+            ${metaHtml}
           </article>
         `;
       })
       .join('');
 
-    const picked = videos.find((v) => v.id === selectedVideoId);
-    selectedBanner.textContent = picked ? `Pilihan: ${picked.title}` : 'Belum ada video dipilih';
-    submitBtn.disabled = !picked || !state.isOpen || state.hasVoted || isCountingDown;
+    const pickedIdx = videos.findIndex((v) => v.id === selectedVideoId);
+    const picked = pickedIdx >= 0 ? videos[pickedIdx] : null;
+    selectedBanner.textContent = picked ? `Pilihan: ${getVideoDisplayName(picked, pickedIdx)}` : 'Belum ada video dipilih';
+    submitBtn.disabled = !picked || !state.isOpen || state.hasVoted || isCountingDown || videosHidden;
   }
 
   function renderQuickCountTab(state) {
@@ -485,7 +596,9 @@
     document.getElementById('qcSessionLabel').textContent = `Live Quick Count — ${state.activeSessionLabel || ''}`;
     document.getElementById('qcTotalVotes').textContent = `${state.totalVotes || 0} Suara`;
 
-    const videos = [...getMediaList(state)].sort((a, b) => Number(b.votes || 0) - Number(a.votes || 0));
+    const videos = [...getMediaList(state)]
+      .map((v, idx) => ({ v, origIdx: idx }))
+      .sort((a, b) => Number(b.v.votes || 0) - Number(a.v.votes || 0));
     const total = Number(state.totalVotes || 0);
     const listEl = document.getElementById('qcList');
 
@@ -495,13 +608,13 @@
     }
 
     listEl.innerHTML = videos
-      .map((v, idx) => {
+      .map(({ v, origIdx }, idx) => {
         const score = Number(v.votes || 0);
         const pct = total > 0 ? ((score / total) * 100).toFixed(1) : '0.0';
         return `
           <div class="qc-item">
             <div class="qc-item-top">
-              <div><span class="qc-rank">#${idx + 1}</span> ${escapeHtml(v.title)} <small class="muted-text">${escapeHtml(v.team || '')}</small></div>
+              <div><span class="qc-rank">#${idx + 1}</span> ${escapeHtml(getVideoDisplayName(v, origIdx))} <small class="muted-text">${escapeHtml(v.team || '')}</small></div>
               <div>${score} suara (${pct}%)</div>
             </div>
             <div class="qc-bar-track">
@@ -513,6 +626,141 @@
       .join('');
   }
 
+  // ===== ANIMASI KONFETI & REVEAL JUARA =====
+  function launchConfetti(intensity = 140, durationMs = 3600) {
+    const canvas = document.getElementById('confettiCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const resize = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    };
+    resize();
+
+    const colors = ['#ffd166', '#00e5ff', '#ff3fa4', '#10b981', '#ffffff', '#a855f7'];
+    confettiParticles = Array.from({ length: intensity }, () => ({
+      x: Math.random() * canvas.width,
+      y: -20 - Math.random() * canvas.height * 0.4,
+      w: 6 + Math.random() * 8,
+      h: 4 + Math.random() * 8,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      vx: -3 + Math.random() * 6,
+      vy: 3 + Math.random() * 5,
+      rot: Math.random() * Math.PI * 2,
+      vRot: -0.15 + Math.random() * 0.3,
+    }));
+
+    const startTime = performance.now();
+    if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+
+    const frame = (now) => {
+      const elapsed = now - startTime;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const alpha = elapsed > durationMs - 800 ? Math.max(0, (durationMs - elapsed) / 800) : 1;
+      ctx.globalAlpha = alpha;
+
+      confettiParticles.forEach((p) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vRot;
+        p.vy += 0.04;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      });
+
+      ctx.globalAlpha = 1;
+      if (elapsed < durationMs) {
+        confettiAnimId = requestAnimationFrame(frame);
+      } else {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        confettiAnimId = null;
+      }
+    };
+
+    confettiAnimId = requestAnimationFrame(frame);
+  }
+
+  function animateScoreCounter(el, targetScore) {
+    if (!el || !Number.isFinite(targetScore) || targetScore <= 0) {
+      if (el) el.textContent = String(targetScore || 0);
+      return;
+    }
+    const duration = 900;
+    const start = performance.now();
+    const tick = (now) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      el.textContent = String(Math.round(eased * targetScore));
+      if (progress < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  function updateRevealNextButtonLabel(rankedLen, isBestVideo) {
+    const btn = document.getElementById('btnRevealNext');
+    if (!btn) return;
+    if (isBestVideo) {
+      btn.textContent = revealStep >= 1 ? 'Best Video Terbuka!' : 'Buka Best Video!';
+      btn.disabled = revealStep >= 1 || isRevealing;
+      return;
+    }
+    const topCount = Math.min(3, rankedLen);
+    if (topCount === 0) {
+      btn.textContent = 'Belum Ada Data';
+      btn.disabled = true;
+      return;
+    }
+    if (revealStep >= topCount) {
+      btn.textContent = 'Semua Podium Terbuka!';
+      btn.disabled = true;
+      return;
+    }
+    const nextRank = topCount - revealStep;
+    btn.textContent = `Buka Juara ${nextRank}`;
+    btn.disabled = isRevealing;
+  }
+
+  function runRevealSuspense(tagText, onDone) {
+    const overlay = document.getElementById('revealSuspenseOverlay');
+    const tagEl = document.getElementById('revealSuspenseTag');
+    const textEl = document.getElementById('revealSuspenseText');
+    if (!overlay || !tagEl || !textEl) {
+      onDone();
+      return;
+    }
+
+    isRevealing = true;
+    const btn = document.getElementById('btnRevealNext');
+    if (btn) btn.disabled = true;
+
+    const steps = ['3', '2', '1', '🎉'];
+    let idx = 0;
+    tagEl.textContent = tagText;
+    textEl.textContent = steps[0];
+    overlay.hidden = false;
+
+    if (suspenseTimer) clearInterval(suspenseTimer);
+    suspenseTimer = setInterval(() => {
+      idx += 1;
+      if (idx >= steps.length) {
+        clearInterval(suspenseTimer);
+        suspenseTimer = null;
+        overlay.hidden = true;
+        isRevealing = false;
+        onDone();
+        return;
+      }
+      textEl.textContent = steps[idx];
+    }, 450);
+  }
+
   function renderWinnersTab(state) {
     const hiddenNotice = document.getElementById('winnersHiddenNotice');
     const content = document.getElementById('winnersContent');
@@ -522,24 +770,47 @@
     content.hidden = !isVisible;
     if (!isVisible) return;
 
-    const isBestVideo = String(state.activeSession || '').toLowerCase().includes('best_video');
+    const sessionKeyNow = String(state.activeSession || '');
+    if (lastWinnersSession && lastWinnersSession !== sessionKeyNow) {
+      revealStep = 0;
+      revealedRanks.clear();
+      newlyRevealedRank = null;
+    }
+    lastWinnersSession = sessionKeyNow;
+
+    const isBestVideo = sessionKeyNow.toLowerCase().includes('best_video');
     document.getElementById('winnersSessionLabel').textContent = isBestVideo
       ? 'Pengumuman Best Video'
       : `Podium Pemenang — ${state.activeSessionLabel || ''}`;
 
-    const ranked = [...getMediaList(state)].sort((a, b) => Number(b.votes || 0) - Number(a.votes || 0));
+    const ranked = [...getMediaList(state)]
+      .map((v, origIdx) => ({ v, origIdx }))
+      .sort((a, b) => Number(b.v.votes || 0) - Number(a.v.votes || 0));
     const total = Number(state.totalVotes || 0);
     const podiumEl = document.getElementById('podiumContainer');
 
-    const topCount = isBestVideo ? 1 : Math.min(3, ranked.length);
-    const orderIdx = isBestVideo ? [0] : topCount === 3 ? [1, 0, 2] : [0, 1, 2].slice(0, topCount);
+    const topCount = isBestVideo ? Math.min(1, ranked.length) : Math.min(3, ranked.length);
+    const orderIdx = isBestVideo
+      ? [0]
+      : topCount === 3
+      ? [1, 0, 2]
+      : Array.from({ length: topCount }, (_, i) => i);
+
+    const freshRank = newlyRevealedRank;
+    newlyRevealedRank = null;
 
     podiumEl.innerHTML = orderIdx
       .map((idx) => {
-        const item = ranked[idx];
-        if (!item) return '';
+        const entry = ranked[idx];
+        if (!entry) return '';
+        const { v: item, origIdx } = entry;
         const rankNum = idx + 1;
-        const isShown = isBestVideo ? revealStep >= 1 : revealStep >= 4 - rankNum;
+        const isShown = isBestVideo
+          ? revealStep >= 1
+          : revealStep >= topCount + 1 - rankNum;
+        if (isShown) revealedRanks.add(rankNum);
+        const justNow = isShown && freshRank === rankNum;
+
         const badgeLabel = isBestVideo
           ? '🏆 BEST VIDEO'
           : rankNum === 1
@@ -549,31 +820,38 @@
           : '🥉 JUARA 3';
         const score = Number(item.votes || 0);
         const pct = total > 0 ? ((score / total) * 100).toFixed(1) : '0.0';
+        const dispTitle = getVideoDisplayName(item, origIdx);
 
         return `
-          <div class="podium-card podium-${rankNum} ${isShown ? '' : 'masked'}">
+          <div class="podium-card podium-${rankNum} ${isShown ? 'revealed' : 'masked'} ${justNow ? 'just-revealed' : ''}" data-podium-rank="${rankNum}">
             <div class="podium-badge">${badgeLabel}</div>
-            <h3 class="video-title">${isShown ? escapeHtml(item.title) : '???'}</h3>
+            <h3 class="video-title">${isShown ? escapeHtml(dispTitle) : '???'}</h3>
             <div class="video-team">${isShown ? escapeHtml(item.team || '-') : 'Menunggu dibuka...'}</div>
-            <div class="podium-score">${isShown ? score : '—'}</div>
+            <div class="podium-score" data-target-score="${score}">${isShown ? score : '—'}</div>
             <div class="muted-text">${isShown ? `${pct}% suara` : 'Terkunci'}</div>
           </div>
         `;
       })
       .join('');
 
+    if (freshRank !== null) {
+      const scoreEl = podiumEl.querySelector(`[data-podium-rank="${freshRank}"] .podium-score`);
+      if (scoreEl) animateScoreCounter(scoreEl, Number(scoreEl.dataset.targetScore || 0));
+    }
+
     const tbody = document.getElementById('winnersRankingBody');
     tbody.innerHTML = ranked
-      .map((item, idx) => {
+      .map(({ v: item, origIdx }, idx) => {
         const rankNum = idx + 1;
         const score = Number(item.votes || 0);
         const pct = total > 0 ? ((score / total) * 100).toFixed(1) : '0.0';
         const isHiddenRow =
-          rankNum <= (isBestVideo ? 1 : 3) && !(isBestVideo ? revealStep >= 1 : revealStep >= 4 - rankNum);
+          rankNum <= topCount &&
+          !(isBestVideo ? revealStep >= 1 : revealStep >= topCount + 1 - rankNum);
         return `
           <tr>
             <td>#${rankNum}</td>
-            <td>${isHiddenRow ? '<em>Menunggu reveal...</em>' : escapeHtml(item.title)}</td>
+            <td>${isHiddenRow ? '<em>Menunggu reveal...</em>' : escapeHtml(getVideoDisplayName(item, origIdx))}</td>
             <td>${isHiddenRow ? '-' : escapeHtml(item.team || '-')}</td>
             <td class="text-right">${isHiddenRow ? '-' : score}</td>
             <td class="text-right">${isHiddenRow ? '-' : `${pct}%`}</td>
@@ -581,6 +859,8 @@
         `;
       })
       .join('');
+
+    updateRevealNextButtonLabel(ranked.length, isBestVideo);
   }
 
   function renderAdminDashboard() {
@@ -595,13 +875,21 @@
     const videos = getMediaList(adminState);
     const totalVotes = videos.reduce((sum, v) => sum + Number(v.votes || 0), 0);
     const logs = extractUnifiedLogs(adminState);
+    const videosHidden = Boolean(adminState.videosHidden);
 
     document.getElementById('adminStatusSummary').textContent =
       `Sesi: ${adminState.activeSessionLabel} (${adminState.activeSession}) • Voting: ${adminState.isOpen ? 'DIBUKA' : 'DITUTUP'} • ` +
-      `Quick Count: ${adminState.showQuickCount ? 'TAMPIL' : 'TERSEMBUNYI'} • Pemenang: ${adminState.showWinnerReveal ? 'TAMPIL' : 'TERSEMBUNYI'} • ` +
-      `${videos.length} video • ${totalVotes} suara • ${logs.length} log`;
+      `Akses Video: ${videosHidden ? 'DITUTUP ADMIN' : 'DIBUKA'} • Quick Count: ${adminState.showQuickCount ? 'TAMPIL' : 'TERSEMBUNYI'} • ` +
+      `Pemenang: ${adminState.showWinnerReveal ? 'TAMPIL' : 'TERSEMBUNYI'} • ${videos.length} video • ${totalVotes} suara • ${logs.length} log`;
 
     document.getElementById('btnToggleOpen').textContent = adminState.isOpen ? 'Tutup Voting' : 'Buka Voting Langsung';
+    const btnVideosHidden = document.getElementById('btnToggleVideosHidden');
+    if (btnVideosHidden) {
+      btnVideosHidden.textContent = videosHidden
+        ? 'Buka Akses Video oleh Admin'
+        : 'Tutup Akses Video oleh Admin';
+      btnVideosHidden.classList.toggle('is-active-lock', videosHidden);
+    }
     document.getElementById('btnToggleQc').textContent = adminState.showQuickCount ? 'Sembunyikan Quick Count' : 'Tampilkan Quick Count';
     document.getElementById('btnToggleWinners').textContent = adminState.showWinnerReveal ? 'Sembunyikan Pemenang' : 'Tampilkan Pemenang';
 
@@ -612,7 +900,68 @@
 
     document.getElementById('adminVideoCount').textContent = String(videos.length);
 
+    renderAdminVideoList();
+    renderAuditVideoFilter(videos);
     renderLiveAuditLog();
+  }
+
+  function renderAdminVideoList() {
+    const container = document.getElementById('adminVideoList');
+    if (!container || !adminState) return;
+    const videos = getMediaList(adminState);
+    if (videos.length === 0) {
+      container.innerHTML = '<div class="empty-state">Belum ada video kandidat. Tambahkan dari form di atas.</div>';
+      return;
+    }
+
+    container.innerHTML = videos
+      .map((v, idx) => {
+        const labelText = getVideoLabel(v, idx);
+        const titleText = String(v.title ?? '').trim();
+        const teamText = String(v.team ?? '').trim();
+        const descText = String(v.description ?? '').trim();
+        const rawLink = v.driveUrl || v.url || '';
+        const hasLink = Boolean(String(rawLink || v.driveId || '').trim());
+        const votes = Number(v.votes || 0);
+
+        const displayHeading = titleText || labelText || `(Tanpa Judul #${idx + 1})`;
+        const subParts = [];
+        if (labelText && titleText) subParts.push(labelText);
+        if (teamText) subParts.push(teamText);
+        if (descText) subParts.push(descText);
+        if (!hasLink) subParts.push('⚠️ Link belum diisi');
+
+        return `
+          <div class="admin-video-row">
+            <div class="admin-video-info">
+              <div class="admin-video-title-line">#${idx + 1} ${escapeHtml(displayHeading)}</div>
+              <div class="admin-video-sub">
+                ${escapeHtml(subParts.join(' • ') || 'Tanpa keterangan')} • <span class="admin-video-votes">${votes} Suara</span>
+              </div>
+            </div>
+            <div class="admin-video-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-edit-video="${escapeHtml(v.id)}">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm" data-delete-video="${escapeHtml(v.id)}">Hapus</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  let lastAuditVideoSig = '';
+  function renderAuditVideoFilter(videos) {
+    const select = document.getElementById('auditVideoFilter');
+    if (!select) return;
+    const sig = videos.map((v, i) => `${v.id}:${getVideoDisplayName(v, i)}`).join('|');
+    if (sig === lastAuditVideoSig) return;
+    const prev = select.value || 'ALL';
+    select.innerHTML = [
+      '<option value="ALL">Semua Video Kandidat</option>',
+      ...videos.map((v, i) => `<option value="${escapeHtml(v.id)}">#${String(i + 1).padStart(2, '0')} — ${escapeHtml(getVideoDisplayName(v, i))}</option>`),
+    ].join('');
+    select.value = videos.some((v) => v.id === prev) ? prev : 'ALL';
+    lastAuditVideoSig = sig;
   }
 
   function renderLiveAuditLog() {
@@ -621,14 +970,17 @@
     if (!tbody || !adminState) return;
 
     const q = (document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
+    const selectedVideo = document.getElementById('auditVideoFilter')?.value || 'ALL';
     const allLogs = extractUnifiedLogs(adminState);
-    const filtered = q
-      ? allLogs.filter((a) =>
-          `${a.name} ${a.role} ${a.unit} ${a.videoTitle} ${a.videoLabel} ${a.deviceInfo} ${a.devId} ${a.ip}`
-            .toLowerCase()
-            .includes(q)
-        )
-      : allLogs;
+    const filtered = allLogs.filter((a) => {
+      const okVid = selectedVideo === 'ALL' || a.videoId === selectedVideo;
+      const okQ =
+        !q ||
+        `${a.name} ${a.role} ${a.unit} ${a.videoTitle} ${a.videoLabel} ${a.deviceInfo} ${a.devId} ${a.ip}`
+          .toLowerCase()
+          .includes(q);
+      return okVid && okQ;
+    });
 
     if (countEl) {
       countEl.textContent = `Menampilkan ${filtered.length} dari ${allLogs.length} bukti suara (lengkap Role/VIP, Waktu WIB, Perangkat & IP Address).`;
@@ -636,20 +988,24 @@
 
     if (filtered.length === 0) {
       tbody.innerHTML =
-        `<tr><td colspan="10" class="text-center muted-text">${allLogs.length === 0 ? 'Belum ada suara pada sesi aktif ini.' : 'Tidak ada data yang cocok dengan pencarian.'}</td></tr>`;
+        `<tr><td colspan="10" class="text-center muted-text">${allLogs.length === 0 ? 'Belum ada suara pada sesi aktif ini.' : 'Tidak ada data yang cocok dengan filter / pencarian.'}</td></tr>`;
       return;
     }
 
     tbody.innerHTML = filtered
       .map((a, idx) => {
-        const isVip = String(a.role || '').toUpperCase().includes('VIP');
-        const roleHtml = isVip
+        const roleHtml = a.isVip
           ? '<span class="bk-badge bk-badge-auto" style="margin-left:0;">👑 VIP</span>'
           : `<span class="muted-text">${escapeHtml(a.role || 'Peserta')}</span>`;
         const shortDev = a.devId.length > 12 ? `${a.devId.slice(0, 12)}…` : a.devId;
-        const actionHtml = a.canDelete
-          ? `<button type="button" class="btn btn-danger btn-sm" data-del-vote="${escapeHtml(a.id)}">Hapus</button>`
-          : '<span class="bk-badge bk-badge-main" style="margin-left:0;" title="Data log lama (terproteksi dari hapus tidak sengaja)">Arsip</span>';
+        const payloadAttrs =
+          `data-vote-id="${escapeHtml(a.voteId)}" ` +
+          `data-voter-key="${escapeHtml(a.voterKey)}" ` +
+          `data-video-id="${escapeHtml(a.videoId)}" ` +
+          `data-dev-id="${escapeHtml(a.devId)}" ` +
+          `data-name="${escapeHtml(a.name)}" ` +
+          `data-unit="${escapeHtml(a.unit)}" ` +
+          `data-role="${escapeHtml(a.role)}"`;
 
         return `
           <tr>
@@ -662,10 +1018,35 @@
             <td><small class="muted-text">${escapeHtml(a.deviceInfo)}</small></td>
             <td><small class="muted-text" title="${escapeHtml(a.devId)}">${escapeHtml(shortDev)}</small></td>
             <td><small><code>${escapeHtml(a.ip)}</code></small></td>
-            <td>${actionHtml}</td>
+            <td>
+              <div class="audit-action-stack">
+                <button type="button" class="btn btn-danger btn-sm" data-audit-action="void" ${payloadAttrs}>Anulir</button>
+                <button type="button" class="btn btn-gold btn-sm" data-audit-action="reset" ${payloadAttrs} ${a.resetLeft <= 0 ? 'disabled' : ''}>Reset (${a.resetLeft}/${a.maxReset}x)</button>
+              </div>
+            </td>
           </tr>`;
       })
       .join('');
+  }
+
+  function openVideoEditModal(videoId) {
+    const videos = getMediaList(adminState);
+    const idx = videos.findIndex((v) => String(v.id) === String(videoId));
+    if (idx === -1) return;
+    const v = videos[idx];
+
+    document.getElementById('editVideoId').value = v.id;
+    document.getElementById('editVideoLabel').value = getVideoLabel(v, idx);
+    document.getElementById('editVideoTitle').value = String(v.title ?? '');
+    document.getElementById('editVideoTeam').value = String(v.team ?? '');
+    document.getElementById('editVideoDesc').value = String(v.description ?? '');
+    document.getElementById('editVideoUrl').value = String(v.driveUrl || v.url || v.driveId || '');
+    document.getElementById('videoEditModal').hidden = false;
+  }
+
+  function closeVideoEditModal() {
+    const modal = document.getElementById('videoEditModal');
+    if (modal) modal.hidden = true;
   }
 
   async function fetchPublicState() {
@@ -751,8 +1132,10 @@
       return;
     }
 
-    const picked = getMediaList(publicState).find((v) => v.id === selectedVideoId);
-    if (!confirm(`Kirim 1 hak suara kamu untuk:\n"${picked?.title || 'Video'}"\n\nSuara tidak bisa diubah setelah dikirim.`)) {
+    const videos = getMediaList(publicState);
+    const pickedIdx = videos.findIndex((v) => v.id === selectedVideoId);
+    const pickedLabel = pickedIdx >= 0 ? getVideoDisplayName(videos[pickedIdx], pickedIdx) : 'Video';
+    if (!confirm(`Kirim 1 hak suara kamu untuk:\n"${pickedLabel}"\n\nSuara tidak bisa diubah setelah dikirim.`)) {
       return;
     }
 
@@ -790,28 +1173,19 @@
 
   function exportLiveCsv() {
     if (!adminState) return;
-    const videos = [...getMediaList(adminState)].sort((a, b) => Number(b.votes || 0) - Number(a.votes || 0));
+    const videos = [...getMediaList(adminState)]
+      .map((v, idx) => ({ v, origIdx: idx }))
+      .sort((a, b) => Number(b.v.votes || 0) - Number(a.v.votes || 0));
     const logs = extractUnifiedLogs(adminState);
     const lines = [
       ['SESI AKTIF', adminState.activeSessionLabel, adminState.activeSession, formatDateTime(Date.now())].map(csvCell).join(','),
       '',
       ['RANK', 'VIDEO', 'TIM / UNIT', 'TOTAL SUARA'].map(csvCell).join(','),
-      ...videos.map((v, i) => [i + 1, v.title, v.team || '-', Number(v.votes || 0)].map(csvCell).join(',')),
+      ...videos.map(({ v, origIdx }, i) => [i + 1, getVideoDisplayName(v, origIdx), v.team || '-', Number(v.votes || 0)].map(csvCell).join(',')),
       '',
       ['NO', 'WAKTU_WIB', 'NAMA', 'ROLE', 'UNIT', 'PILIHAN_VIDEO', 'PERANGKAT_OS', 'DEVICE_ID', 'IP_ADDRESS', 'SUMBER_DATA'].map(csvCell).join(','),
       ...logs.map((a, i) =>
-        [
-          i + 1,
-          formatDateTime(a.rawTime),
-          a.name,
-          a.role,
-          a.unit,
-          a.videoLabel,
-          a.deviceInfo,
-          a.devId,
-          a.ip,
-          a.source,
-        ]
+        [i + 1, formatDateTime(a.rawTime), a.name, a.role, a.unit, a.videoLabel, a.deviceInfo, a.devId, a.ip, a.source]
           .map(csvCell)
           .join(',')
       ),
@@ -892,21 +1266,64 @@
       document.getElementById('btnExitProjector').hidden = true;
     });
 
-    // Podium Reveal
+    // Podium Reveal & Animasi Juara
     document.getElementById('btnRevealNext')?.addEventListener('click', () => {
-      revealStep = Math.min(3, revealStep + 1);
-      if (publicState) renderWinnersTab(publicState);
+      if (isRevealing || !publicState) return;
+      const isBestVideo = String(publicState.activeSession || '').toLowerCase().includes('best_video');
+      const rankedLen = getMediaList(publicState).length;
+      const topCount = isBestVideo ? Math.min(1, rankedLen) : Math.min(3, rankedLen);
+      if (revealStep >= topCount) return;
+
+      const targetRank = isBestVideo ? 1 : topCount - revealStep;
+      const tagText = isBestVideo
+        ? '🏆 MEMBUKA BEST VIDEO 🏆'
+        : targetRank === 1
+        ? '👑 MEMBUKA JUARA 1 👑'
+        : `MEMBUKA JUARA ${targetRank}`;
+
+      runRevealSuspense(tagText, () => {
+        revealStep = Math.min(topCount, revealStep + 1);
+        newlyRevealedRank = targetRank;
+        renderWinnersTab(publicState);
+        if (targetRank === 1) {
+          launchConfetti(190, 4400);
+        } else {
+          launchConfetti(75, 2400);
+        }
+      });
     });
+
     document.getElementById('btnRevealAll')?.addEventListener('click', () => {
+      if (!publicState) return;
+      if (suspenseTimer) {
+        clearInterval(suspenseTimer);
+        suspenseTimer = null;
+      }
+      isRevealing = false;
+      const overlay = document.getElementById('revealSuspenseOverlay');
+      if (overlay) overlay.hidden = true;
+
       revealStep = 3;
-      if (publicState) renderWinnersTab(publicState);
+      newlyRevealedRank = 1;
+      renderWinnersTab(publicState);
+      launchConfetti(180, 4000);
     });
+
     document.getElementById('btnResetReveal')?.addEventListener('click', () => {
+      if (suspenseTimer) {
+        clearInterval(suspenseTimer);
+        suspenseTimer = null;
+      }
+      isRevealing = false;
+      const overlay = document.getElementById('revealSuspenseOverlay');
+      if (overlay) overlay.hidden = true;
       revealStep = 0;
+      revealedRanks.clear();
+      newlyRevealedRank = null;
       if (publicState) renderWinnersTab(publicState);
     });
 
-    // Admin Login / Logout (terisolasi dari error tabel voting_backups!)
+    // Admin Login / Logout (terisolasi dari error tabel voting_backups)
     document.getElementById('btnAdminLogin')?.addEventListener('click', async () => {
       const pinInput = document.getElementById('adminPinInput');
       const pin = pinInput.value.trim();
@@ -932,7 +1349,6 @@
       saveAdminStorage(pin);
       pinInput.value = '';
 
-      // Load daftar backup secara terpisah agar error permission tidak mereset PIN admin!
       try {
         await window.BackupAdmin?.loadList();
       } catch {
@@ -941,9 +1357,7 @@
     });
 
     document.getElementById('adminPinInput')?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        document.getElementById('btnAdminLogin')?.click();
-      }
+      if (e.key === 'Enter') document.getElementById('btnAdminLogin')?.click();
     });
 
     document.getElementById('btnAdminLogout')?.addEventListener('click', () => {
@@ -957,12 +1371,28 @@
     document.getElementById('btnToggleOpen')?.addEventListener('click', () => {
       adminMutate('toggle_open', { isOpen: !adminState?.isOpen }).catch((e) => alert(e.message));
     });
+
     document.getElementById('btnCountdown5')?.addEventListener('click', () => {
+      if (adminState?.videosHidden) {
+        const proceed = confirm(
+          'Akses Video saat ini masih DITUTUP oleh Admin. Peserta tidak akan melihat video sampai akses dibuka.\n\nTetap jalankan Countdown 5s?'
+        );
+        if (!proceed) return;
+      }
       adminMutate('trigger_countdown', { seconds: 5 }).catch((e) => alert(e.message));
     });
-    document.getElementById('btnCountdown10')?.addEventListener('click', () => {
-      adminMutate('trigger_countdown', { seconds: 10 }).catch((e) => alert(e.message));
+
+    document.getElementById('btnToggleVideosHidden')?.addEventListener('click', () => {
+      const nextHidden = !adminState?.videosHidden;
+      const msg = nextHidden
+        ? 'Tutup akses video untuk seluruh peserta? (Admin tetap dapat melihat & mengedit video, dan suara baru sementara diblokir.)'
+        : 'Buka kembali akses video untuk seluruh peserta?';
+      if (!confirm(msg)) return;
+      adminMutate('toggle_videos_hidden', { videosHidden: nextHidden })
+        .then(() => showToast(nextHidden ? 'Akses video ditutup oleh Admin.' : 'Akses video dibuka kembali.'))
+        .catch((e) => alert(e.message));
     });
+
     document.getElementById('btnToggleQc')?.addEventListener('click', () => {
       adminMutate('toggle_quick_count', { showQuickCount: !adminState?.showQuickCount }).catch((e) => alert(e.message));
     });
@@ -992,7 +1422,100 @@
         .catch((e) => alert(e.message));
     });
 
-    // Kelola Daftar Video
+    // Tambah Video Satu-Satu (Semua kolom teks opsional)
+    document.getElementById('btnAddSingleVideo')?.addEventListener('click', async () => {
+      const titleEl = document.getElementById('addVideoTitle');
+      const teamEl = document.getElementById('addVideoTeam');
+      const labelEl = document.getElementById('addVideoLabel');
+      const urlEl = document.getElementById('addVideoUrl');
+      const descEl = document.getElementById('addVideoDesc');
+      const btn = document.getElementById('btnAddSingleVideo');
+
+      const title = titleEl.value.trim();
+      const team = teamEl.value.trim();
+      const label = labelEl.value.trim();
+      const driveUrl = urlEl.value.trim();
+      const description = descEl.value.trim();
+
+      if (!title && !team && !label && !driveUrl && !description) {
+        if (!confirm('Semua kolom masih kosong. Tetap tambahkan slot video kosong ini?')) return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+      try {
+        await adminMutate('add_video', { title, team, label, driveUrl, description });
+        titleEl.value = '';
+        teamEl.value = '';
+        labelEl.value = '';
+        urlEl.value = '';
+        descEl.value = '';
+        showToast('Video baru berhasil ditambahkan!');
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '+ Tambah Video';
+      }
+    });
+
+    // Edit & Hapus Video pada Daftar Admin
+    document.getElementById('adminVideoList')?.addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('button[data-edit-video]');
+      if (editBtn) {
+        openVideoEditModal(editBtn.dataset.editVideo);
+        return;
+      }
+      const delBtn = e.target.closest('button[data-delete-video]');
+      if (delBtn) {
+        const targetId = delBtn.dataset.deleteVideo;
+        const list = getMediaList(adminState);
+        const idx = list.findIndex((v) => String(v.id) === targetId);
+        const name = idx >= 0 ? getVideoDisplayName(list[idx], idx) : targetId;
+        const votes = idx >= 0 ? Number(list[idx].votes || 0) : 0;
+        if (!confirm(`Hapus video "${name}" (${votes} suara)?\nTindakan ini tidak dapat dibatalkan.`)) return;
+        try {
+          await adminMutate('delete_video', { id: targetId });
+          showToast(`Video "${name}" berhasil dihapus.`);
+        } catch (err) {
+          alert(err.message);
+        }
+      }
+    });
+
+    // Modal Edit Video
+    document.getElementById('btnCloseVideoEditModal')?.addEventListener('click', closeVideoEditModal);
+    document.getElementById('btnCancelEditVideo')?.addEventListener('click', closeVideoEditModal);
+    document.getElementById('btnSaveEditVideo')?.addEventListener('click', async () => {
+      const id = document.getElementById('editVideoId').value.trim();
+      const label = document.getElementById('editVideoLabel').value.trim();
+      const title = document.getElementById('editVideoTitle').value.trim();
+      const team = document.getElementById('editVideoTeam').value.trim();
+      const description = document.getElementById('editVideoDesc').value.trim();
+      const driveUrl = document.getElementById('editVideoUrl').value.trim();
+      const btn = document.getElementById('btnSaveEditVideo');
+
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+      try {
+        await adminMutate('edit_video', { id, label, title, team, description, driveUrl });
+        closeVideoEditModal();
+        showToast('Detail video berhasil diperbarui!');
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Simpan Perubahan';
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeVideoEditModal();
+      }
+    });
+
+    // Kelola Daftar Video (Mode Edit Massal / Teks)
     document.getElementById('btnLoadCurrentVideosToBox')?.addEventListener('click', () => {
       const text = window.VideoHelpers?.formatVideosToBulkText(getMediaList(adminState)) || '';
       document.getElementById('adminVideosBulkInput').value = text;
@@ -1002,14 +1525,18 @@
       const raw = document.getElementById('adminVideosBulkInput').value;
       const parsed = window.VideoHelpers?.parseVideoBulkText(raw) || [];
       if (parsed.length === 0) {
-        alert('Isi minimal 1 baris video dengan format: Judul | Link Drive | Tim');
+        alert('Isi minimal 1 baris video.');
         return;
       }
       const currentList = getMediaList(adminState);
       const existingById = new Map(currentList.map((v) => [v.id, v]));
-      const existingByTitle = new Map(currentList.map((v) => [String(v.title).toLowerCase(), v]));
+      const existingByTitle = new Map(
+        currentList
+          .filter((v) => String(v.title || '').trim())
+          .map((v) => [String(v.title).trim().toLowerCase(), v])
+      );
       const merged = parsed.map((v) => {
-        const old = existingById.get(v.id) || existingByTitle.get(v.title.toLowerCase());
+        const old = existingById.get(v.id) || (v.title ? existingByTitle.get(v.title.toLowerCase()) : null);
         return { ...v, votes: old ? Number(old.votes || 0) : 0 };
       });
       adminMutate('set_videos', { videos: merged, preserveVotes: true })
@@ -1021,7 +1548,7 @@
       const raw = document.getElementById('adminVideosBulkInput').value;
       const parsed = window.VideoHelpers?.parseVideoBulkText(raw) || [];
       if (parsed.length === 0) {
-        alert('Isi minimal 1 baris video dengan format: Judul | Link Drive | Tim');
+        alert('Isi minimal 1 baris video.');
         return;
       }
       const typed = prompt(`Daftar video lama & skor akan di-AUTO-BACKUP dulu, lalu diganti ${parsed.length} video baru (skor 0, status DITUTUP).\n\nKetik GANTI untuk lanjut:`);
@@ -1034,16 +1561,51 @@
         .catch((e) => alert(e.message));
     });
 
-    // Audit Log Live
+    // Audit Log Live (Anulir, Reset, Filter, Refresh, Export)
     document.getElementById('auditSearchInput')?.addEventListener('input', renderLiveAuditLog);
+    document.getElementById('auditVideoFilter')?.addEventListener('change', renderLiveAuditLog);
+    document.getElementById('btnRefreshLiveAudit')?.addEventListener('click', () => {
+      fetchAdminState()
+        .then(() => showToast('Data Audit Log berhasil disinkronkan!'))
+        .catch((e) => alert(e.message));
+    });
     document.getElementById('btnExportLiveCsv')?.addEventListener('click', exportLiveCsv);
+
     document.getElementById('liveAuditBody')?.addEventListener('click', (e) => {
-      const delBtn = e.target.closest('button[data-del-vote]');
-      if (!delBtn) return;
-      if (!confirm('Hapus 1 entri vote ini? Skor video terkait akan dikurangi 1 dan perangkat tersebut bisa memilih ulang.')) return;
-      adminMutate('remove_single_vote', { voteId: delBtn.dataset.delVote })
-        .then(() => showToast('1 entri vote berhasil dihapus.'))
-        .catch((err) => alert(err.message));
+      const btn = e.target.closest('button[data-audit-action]');
+      if (!btn) return;
+      const act = btn.dataset.auditAction;
+      const payload = {
+        voteId: btn.dataset.voteId || '',
+        voterKey: btn.dataset.voterKey || '',
+        videoId: btn.dataset.videoId || '',
+        devId: btn.dataset.devId || '',
+        name: btn.dataset.name || '',
+        unit: btn.dataset.unit || '',
+        role: btn.dataset.role || '',
+      };
+      const label = `${payload.name} (${payload.unit})`;
+
+      if (act === 'void') {
+        if (!confirm(`ANULIR suara milik "${label}"?\n\nSkor video terkait akan dikurangi 1 dan entri dihapus dari log.`)) return;
+        adminMutate('void_vote', payload)
+          .then(() => showToast(`Suara "${label}" berhasil dianulir.`))
+          .catch((err) => alert(err.message));
+      } else if (act === 'reset') {
+        if (!confirm(`RESET 1 suara milik "${label}"?\n\nSkor video terkait dikurangi 1, pemilih bisa vote ulang, dan jatah reset berkurang 1.`)) return;
+        adminMutate('reset_voter_votes', payload)
+          .then(() => showToast(`1 suara "${label}" berhasil di-reset.`))
+          .catch((err) => alert(err.message));
+      }
+    });
+
+    // Sinkronisasi bila Anulir / Reset dijalankan dari tombol popup 📋 Log
+    window.addEventListener('bca-audit-updated', (e) => {
+      if (e.detail?.state) {
+        adminState = e.detail.state;
+        renderAdminDashboard();
+        fetchPublicState().catch(() => {});
+      }
     });
   }
 
