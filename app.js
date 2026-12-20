@@ -2,7 +2,19 @@
   const DEV_ID_KEY = 'bca_vote_2026_dev_id';
   const ADMIN_PIN_KEY = 'bca_vote_2026_admin_pin';
   const AUDIT_PIN_KEY = 'bca_2026_audit_pin_v1';
-  const POLL_INTERVAL_MS = 4000;
+  const THEME_KEY = 'bca_vote_2026_theme';
+  const DRIVE_MODE_KEY = 'bca_vote_2026_drive_mode';
+  const POLL_INTERVAL_MS = 2000;
+
+  // Sinkronisasi instan lintas tab (Admin <-> Proyektor <-> Quick Count) tanpa refresh
+  let syncChannel = null;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      syncChannel = new BroadcastChannel('bca_vote_2026_sync');
+    }
+  } catch {
+    syncChannel = null;
+  }
 
   let publicState = null;
   let adminState = null;
@@ -10,6 +22,15 @@
   let activeTab = 'vote';
   let adminPin = sessionStorage.getItem(ADMIN_PIN_KEY) || '';
   let serverOffsetMs = 0;
+
+  // Tema (dark | light halftone referensi) & mode player Google Drive (poster | embed)
+  let currentTheme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+  let drivePlayMode = localStorage.getItem(DRIVE_MODE_KEY) === 'embed' ? 'embed' : 'poster';
+  const activatedDriveIds = new Set();
+
+  // Pengunci polling agar request lambat tidak menumpuk
+  let isFetchingPublic = false;
+  let isFetchingAdmin = false;
 
   // Klik 3x rahasia pada logo BCA
   let secretClickCount = 0;
@@ -31,17 +52,27 @@
   let newlyRevealedRank = null;
   let lastWinnersSession = '';
 
-  // Konfeti canvas state
+  // Konfeti canvas & Halftone canvas state
   let confettiAnimId = null;
   let confettiParticles = [];
+  let halftoneAnimId = null;
+  let halftoneLastFrame = 0;
 
-  // Cache agar polling 4 detik tidak mereload iframe video yang sedang diputar
+  // Cache agar polling cepat tidak mereload iframe video yang sedang diputar
   let lastVoteGridRenderKey = '';
 
   // Kontrol drag & drop di panel admin
   let isDraggingAdminVideo = false;
   let draggedVideoId = null;
   let lastAdminVideoSig = '';
+
+  function broadcastSync(reason = 'update') {
+    try {
+      syncChannel?.postMessage({ type: 'state_updated', reason, ts: Date.now() });
+    } catch {
+      // abaikan
+    }
+  }
 
   function isAdminLoggedIn() {
     return Boolean(adminPin && adminState);
@@ -59,6 +90,129 @@
 
   function isRawVideoId(val) {
     return /^vid-[a-z0-9-]+$/i.test(String(val || '').trim());
+  }
+
+  function isAutoNumberLabel(label) {
+    const clean = String(label || '').trim();
+    return /^video\s*#?\s*\d+$/i.test(clean) || /^#\s*\d+$/.test(clean);
+  }
+
+  function renumberAutoLabelsLocal(videos) {
+    return videos.map((v, idx) => {
+      const hasLabelProp = Object.prototype.hasOwnProperty.call(v, 'label');
+      const curLabel = hasLabelProp ? String(v.label ?? '').trim() : '';
+      if (!hasLabelProp || isAutoNumberLabel(curLabel)) {
+        return { ...v, label: `VIDEO #${idx + 1}` };
+      }
+      return v;
+    });
+  }
+
+  // ===== TEMA TERANG / GELAP + ANIMASI HALFTONE CYAN =====
+  function stopHalftoneLoop() {
+    if (halftoneAnimId) {
+      cancelAnimationFrame(halftoneAnimId);
+      halftoneAnimId = null;
+    }
+  }
+
+  function startHalftoneLoop() {
+    const canvas = document.getElementById('halftoneCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    stopHalftoneLoop();
+
+    const prefersReduced =
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const draw = (timeMs) => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      ctx.clearRect(0, 0, w, h);
+
+      const step = w < 640 ? 20 : 16;
+      const maxR = step * 0.44;
+      const t = timeMs * 0.0011;
+
+      for (let y = step / 2; y < h + step; y += step) {
+        const ny = y / h;
+        for (let x = step / 2; x < w + step; x += step) {
+          const nx = x / w;
+
+          // Gelombang diagonal organik halftone cyan ala referensi
+          const wave1 = Math.sin(nx * 5.2 - ny * 2.6 + t);
+          const wave2 = Math.cos(nx * 3.1 + ny * 4.4 - t * 0.85);
+          const wave3 = Math.sin((nx + ny) * 6.5 - t * 0.6);
+          const combined = (wave1 * 0.45 + wave2 * 0.35 + wave3 * 0.2);
+
+          // Sisakan ruang putih bersih agar teks tetap sangat kontras
+          const intensity = Math.max(0, (combined - 0.12) / 0.88);
+          if (intensity <= 0.05) continue;
+
+          const r = maxR * intensity;
+          const alpha = Math.min(0.88, 0.22 + intensity * 0.68);
+          ctx.fillStyle = `rgba(0, 234, 255, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+
+    if (prefersReduced) {
+      draw(2000);
+      return;
+    }
+
+    const loop = (now) => {
+      if (currentTheme !== 'light') {
+        stopHalftoneLoop();
+        return;
+      }
+      if (!document.hidden && now - halftoneLastFrame >= 32) {
+        halftoneLastFrame = now;
+        draw(now);
+      }
+      halftoneAnimId = requestAnimationFrame(loop);
+    };
+
+    draw(performance.now());
+    halftoneAnimId = requestAnimationFrame(loop);
+  }
+
+  function applyTheme(theme) {
+    currentTheme = theme === 'light' ? 'light' : 'dark';
+    document.body.setAttribute('data-theme', currentTheme);
+    try {
+      localStorage.setItem(THEME_KEY, currentTheme);
+    } catch {
+      // abaikan
+    }
+    const btn = document.getElementById('btnThemeToggle');
+    if (btn) {
+      btn.textContent = currentTheme === 'light' ? '🌙 Gelap' : '☀️ Terang';
+      btn.title = currentTheme === 'light' ? 'Kembali ke tema gelap' : 'Ganti ke tema terang halftone';
+    }
+    if (currentTheme === 'light') {
+      startHalftoneLoop();
+    } else {
+      stopHalftoneLoop();
+    }
+  }
+
+  function updateDriveModeButton(hasDriveVideo) {
+    const btn = document.getElementById('btnDriveModeToggle');
+    if (!btn) return;
+    btn.hidden = !hasDriveVideo;
+    btn.textContent =
+      drivePlayMode === 'poster' ? 'Mode Drive: Poster' : 'Mode Drive: Embed';
   }
 
   function getDeviceId() {
@@ -359,7 +513,7 @@
     container.appendChild(el);
     setTimeout(() => {
       el.remove();
-    }, 3800);
+    }, 3400);
   }
 
   function refreshAllViews() {
@@ -390,22 +544,24 @@
         Boolean(viewState?.hasVoted) ||
         Boolean(viewState?.isAdminPreview);
     }
+    // Sinkronisasi instan begitu tab dibuka
+    fetchPublicState().catch(() => {});
     if (tabName === 'admin' && adminPin) {
       fetchAdminState().catch(() => {});
     }
   }
 
-  // ===== MODE PROYEKTOR (FULLSCREEN DI TAB AKTIF SAAT INI) =====
+  // ===== MODE PROYEKTOR (FULLSCREEN + HEAD BAR & NAVIGASI TETAP TAMPIL) =====
   function isFullscreenActive() {
     return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
   }
 
   function syncProjectorUi(active) {
     document.body.classList.toggle('projector-mode', active);
-    const exitBtn = document.getElementById('btnExitProjector');
-    if (exitBtn) exitBtn.hidden = !active;
     const projBtn = document.getElementById('btnProjector');
-    if (projBtn) projBtn.textContent = active ? 'Keluar Proyektor' : 'Proyektor';
+    if (projBtn) {
+      projBtn.textContent = active ? '✕ Keluar Fullscreen' : 'Proyektor';
+    }
   }
 
   async function enterProjectorMode() {
@@ -488,7 +644,7 @@
         setTimeout(() => {
           overlay.hidden = true;
           fetchPublicState().catch(() => {});
-        }, 1200);
+        }, 1000);
         return;
       }
       numEl.textContent = String(Math.ceil(rem / 1000));
@@ -496,7 +652,7 @@
     };
 
     tick();
-    countdownTimer = setInterval(tick, 200);
+    countdownTimer = setInterval(tick, 180);
   }
 
   function processLiveFeedToasts(feed) {
@@ -537,6 +693,89 @@
     document.getElementById('totalVotesBadge').textContent = `${state.totalVotes || 0} Suara`;
   }
 
+  // Filter kartu lewat properti hidden (0ms, tanpa merusak iframe video yang sedang jalan)
+  function applyVoteSearchFilter() {
+    const grid = document.getElementById('videoGrid');
+    if (!grid) return;
+    const query = (document.getElementById('searchVideoInput')?.value || '').trim().toLowerCase();
+    grid.querySelectorAll('.video-card[data-search-text]').forEach((card) => {
+      card.hidden = Boolean(query) && !card.dataset.searchText.includes(query);
+    });
+  }
+
+  // Update pilihan kartu secara instan (0ms, tanpa rebuild DOM / reload iframe)
+  function syncSelectionUiOnly(state) {
+    const grid = document.getElementById('videoGrid');
+    const submitBtn = document.getElementById('btnSubmitVote');
+    const selectedBanner = document.getElementById('selectedVideoBanner');
+    const isAdmin = Boolean(state?.isAdminPreview);
+    const videosHidden = Boolean(state?.videosHidden);
+    const isCountingDown = Boolean(
+      state?.isOpen && state?.openAt && new Date(state.openAt).getTime() > estimatedServerNowMs()
+    );
+    const canPick = Boolean(state?.isOpen && !state?.hasVoted && !isCountingDown && !videosHidden && !isAdmin);
+
+    if (grid) {
+      grid.querySelectorAll('.video-card[data-card-video-id]').forEach((card) => {
+        const isSel = card.dataset.cardVideoId === selectedVideoId;
+        card.classList.toggle('selected', isSel);
+        const btn = card.querySelector('button[data-pick-video]');
+        if (btn) {
+          btn.classList.toggle('is-selected', isSel);
+          btn.textContent = isSel ? 'Dipilih ✓' : 'Pilih Video Ini';
+          btn.disabled = !canPick;
+        }
+      });
+    }
+
+    const videos = getMediaList(state);
+    const pickedIdx = videos.findIndex((v) => v.id === selectedVideoId);
+    const picked = pickedIdx >= 0 ? videos[pickedIdx] : null;
+    if (selectedBanner) {
+      selectedBanner.textContent = picked ? `Pilihan: ${getVideoDisplayName(picked, pickedIdx)}` : 'Belum ada video dipilih';
+    }
+    if (submitBtn) {
+      submitBtn.disabled = !picked || !canPick;
+    }
+  }
+
+  function buildMediaInnerHtml(embed, videoId, displayName, forceEmbed) {
+    if (embed.type === 'mp4' && embed.embedUrl) {
+      return `<video controls playsinline preload="metadata" src="${escapeHtml(embed.embedUrl)}"></video>`;
+    }
+    if (embed.type === 'youtube' && embed.embedUrl) {
+      return `<iframe src="${escapeHtml(embed.embedUrl)}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${escapeHtml(displayName)}"></iframe>`;
+    }
+    if (embed.type === 'drive' && embed.embedUrl) {
+      if (forceEmbed) {
+        return `<iframe src="${escapeHtml(embed.embedUrl)}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${escapeHtml(displayName)}"></iframe>`;
+      }
+      const thumbImg = embed.thumbnailUrl
+        ? `<img class="drive-poster-img" src="${escapeHtml(embed.thumbnailUrl)}" alt="" loading="lazy" onerror="this.remove()" />`
+        : '';
+      return `
+        <div class="drive-poster-box">
+          ${thumbImg}
+          <div class="drive-poster-overlay">
+            <button type="button" class="btn-play-poster" data-play-drive="${escapeHtml(videoId)}">▶ Putar Video</button>
+            ${
+              embed.externalUrl
+                ? `<a class="drive-poster-ext" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer">Atau buka di Tab Baru / App Drive ↗</a>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+    }
+    if (embed.type === 'external' && embed.externalUrl) {
+      return `<div class="video-placeholder">
+        <span>Link video eksternal tersedia</span>
+        <a class="btn btn-ghost btn-sm" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(embed.buttonLabel || 'Buka Link')}</a>
+      </div>`;
+    }
+    return '<div class="video-placeholder"><span>Link video belum tersedia</span></div>';
+  }
+
   function renderVoteTab(state) {
     const adminPreviewEl = document.getElementById('adminVotePreviewNotice');
     const hiddenByAdminNotice = document.getElementById('voterVideosHiddenNotice');
@@ -548,8 +787,6 @@
     const voteToolbar = document.getElementById('voteToolbar');
     const grid = document.getElementById('videoGrid');
     const dock = document.getElementById('submitDock');
-    const submitBtn = document.getElementById('btnSubmitVote');
-    const selectedBanner = document.getElementById('selectedVideoBanner');
 
     const isAdmin = Boolean(state.isAdminPreview);
     const videosHidden = Boolean(state.videosHidden);
@@ -571,6 +808,8 @@
       }
     }
 
+    const videos = getMediaList(state);
+
     if (isAdmin) {
       if (hiddenByAdminNotice) hiddenByAdminNotice.hidden = true;
       if (closedNotice) closedNotice.hidden = true;
@@ -585,7 +824,8 @@
       if (countdownNotice) countdownNotice.hidden = videosHidden || !isCountingDown;
       if (alreadyCard) alreadyCard.hidden = videosHidden || !state.hasVoted;
       if (voterForm) voterForm.hidden = videosHidden || state.hasVoted;
-      if (voteToolbar) voteToolbar.hidden = videosHidden;
+      // Sembunyikan toolbar judul saat video dikunci agar tidak ada bar kosong menggantung
+      if (voteToolbar) voteToolbar.hidden = videosHidden || videos.length === 0;
       if (grid) grid.hidden = videosHidden;
 
       if (videosHidden) {
@@ -593,6 +833,7 @@
         selectedVideoId = null;
         if (grid) grid.innerHTML = '';
         lastVoteGridRenderKey = '';
+        updateDriveModeButton(false);
         return;
       }
     }
@@ -614,15 +855,11 @@
         isAdmin;
     }
 
-    const videos = getMediaList(state);
-    const query = (document.getElementById('searchVideoInput')?.value || '').trim().toLowerCase();
-    const filtered = query
-      ? videos.filter((v, idx) =>
-          `${getVideoLabel(v, idx)} ${v.title || ''} ${v.team || ''} ${v.description || ''}`
-            .toLowerCase()
-            .includes(query)
-        )
-      : videos;
+    const hasDrive = videos.some((v) => {
+      const info = window.VideoHelpers?.getVideoEmbedInfo(v.driveUrl || v.url || '', v.driveId);
+      return info?.type === 'drive';
+    });
+    updateDriveModeButton(hasDrive);
 
     if (videos.length === 0) {
       const emptyKey = 'EMPTY';
@@ -632,8 +869,7 @@
         lastVoteGridRenderKey = emptyKey;
       }
       selectedVideoId = null;
-      selectedBanner.textContent = 'Belum ada video dipilih';
-      submitBtn.disabled = true;
+      syncSelectionUiOnly(state);
       return;
     }
 
@@ -641,14 +877,9 @@
       selectedVideoId = null;
     }
 
-    const canPick = state.isOpen && !state.hasVoted && !isCountingDown && !videosHidden && !isAdmin;
-
-    // Hanya rebuild grid video bila ada perubahan nyata agar iframe yang sedang diputar tidak ter-reset
+    // Hanya rebuild DOM video saat daftar video / mode Drive berubah — klik pilih & pencarian tidak mereload iframe
     const gridKey = JSON.stringify({
-      isAdmin,
-      canPick,
-      selectedVideoId,
-      query,
+      drivePlayMode,
       videos: videos.map((v, i) => [
         v.id,
         getVideoLabel(v, i),
@@ -662,40 +893,31 @@
 
     if (gridKey !== lastVoteGridRenderKey) {
       lastVoteGridRenderKey = gridKey;
-      grid.innerHTML = filtered
-        .map((v) => {
-          const originalIdx = videos.findIndex((x) => x.id === v.id);
-          const isSelected = selectedVideoId === v.id;
+      grid.innerHTML = videos
+        .map((v, idx) => {
           const rawLink = v.driveUrl || v.url || '';
           const embed = window.VideoHelpers?.getVideoEmbedInfo(rawLink, v.driveId) || {
             type: 'none',
             embedUrl: '',
             externalUrl: '',
+            thumbnailUrl: '',
             buttonLabel: '',
           };
+          const displayName = getVideoDisplayName(v, idx);
+          const forceEmbed =
+            embed.type === 'drive' && (drivePlayMode === 'embed' || activatedDriveIds.has(v.id));
+          const mediaHtml = buildMediaInnerHtml(embed, v.id, displayName, forceEmbed);
 
-          // Player langsung dipasang di dalam kartu agar 1x klik langsung play tanpa reload saat polling
-          let mediaHtml = '<div class="video-placeholder"><span>Link video belum tersedia</span></div>';
-          if (embed.type === 'mp4' && embed.embedUrl) {
-            mediaHtml = `<video controls playsinline preload="metadata" src="${escapeHtml(embed.embedUrl)}"></video>`;
-          } else if ((embed.type === 'drive' || embed.type === 'youtube') && embed.embedUrl) {
-            mediaHtml = `<iframe src="${escapeHtml(embed.embedUrl)}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${escapeHtml(getVideoDisplayName(v, originalIdx))}"></iframe>`;
-          } else if (embed.type === 'external' && embed.externalUrl) {
-            mediaHtml = `<div class="video-placeholder">
-              <span>Link video eksternal tersedia</span>
-              <a class="btn btn-ghost btn-sm" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(embed.buttonLabel || 'Buka Link')}</a>
-            </div>`;
-          }
-
-          const labelText = getVideoLabel(v, originalIdx);
+          const labelText = getVideoLabel(v, idx);
           const titleText = String(v.title ?? '').trim();
           const teamText = String(v.team ?? '').trim();
           const descText = String(v.description ?? '').trim();
           const shortCornerLabel =
             embed.type === 'youtube' ? 'YT ↗' : embed.type === 'drive' ? 'Drive ↗' : 'Link ↗';
+          const searchText = `${labelText} ${titleText} ${teamText} ${descText}`.toLowerCase();
 
           return `
-            <article class="video-card ${isSelected ? 'selected' : ''}">
+            <article class="video-card" data-card-video-id="${escapeHtml(v.id)}" data-search-text="${escapeHtml(searchText)}">
               <div class="video-card-head">
                 <div class="video-card-meta">
                   ${labelText ? `<div class="video-num">${escapeHtml(labelText)}</div>` : ''}
@@ -709,16 +931,17 @@
                     : ''
                 }
               </div>
-              <div class="video-frame-wrap">${mediaHtml}</div>
+              <div class="video-frame-wrap" data-frame-for="${escapeHtml(v.id)}">${mediaHtml}</div>
+              ${
+                embed.type === 'drive' && forceEmbed && embed.externalUrl
+                  ? `<div class="drive-login-tip" data-tip-for="${escapeHtml(v.id)}">
+                      <span>Minta login Google?</span>
+                      <a href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer">Buka di Tab / App Drive ↗</a>
+                    </div>`
+                  : ''
+              }
               <div class="video-pick-center">
-                <button
-                  type="button"
-                  class="btn btn-sm btn-pick ${isSelected ? 'is-selected' : ''}"
-                  data-pick-video="${escapeHtml(v.id)}"
-                  ${canPick ? '' : 'disabled'}
-                >
-                  ${isSelected ? 'Dipilih ✓' : 'Pilih Video Ini'}
-                </button>
+                <button type="button" class="btn btn-sm btn-pick" data-pick-video="${escapeHtml(v.id)}">Pilih Video Ini</button>
               </div>
             </article>
           `;
@@ -726,10 +949,8 @@
         .join('');
     }
 
-    const pickedIdx = videos.findIndex((v) => v.id === selectedVideoId);
-    const picked = pickedIdx >= 0 ? videos[pickedIdx] : null;
-    selectedBanner.textContent = picked ? `Pilihan: ${getVideoDisplayName(picked, pickedIdx)}` : 'Belum ada video dipilih';
-    submitBtn.disabled = !picked || !canPick;
+    syncSelectionUiOnly(state);
+    applyVoteSearchFilter();
   }
 
   function renderQuickCountTab(state) {
@@ -787,7 +1008,7 @@
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 
-    const colors = ['#ffd166', '#00e5ff', '#ff3fa4', '#22c55e', '#ffffff', '#a855f7'];
+    const colors = ['#c8ff00', '#00e5ff', '#8582ff', '#22c55e', '#ffd166', '#ff3fa4'];
     confettiParticles = Array.from({ length: intensity }, () => ({
       x: Math.random() * canvas.width,
       y: -20 - Math.random() * canvas.height * 0.4,
@@ -1060,7 +1281,7 @@
   function renderAdminVideoList() {
     const container = document.getElementById('adminVideoList');
     if (!container || !adminState) return;
-    if (isDraggingAdminVideo) return; // Jangan ganggu saat admin sedang menggeser baris
+    if (isDraggingAdminVideo) return;
 
     const videos = getMediaList(adminState);
     const sig = JSON.stringify(
@@ -1116,17 +1337,33 @@
   }
 
   async function saveReorderedIds(orderedIds) {
+    if (!adminState) return;
+    const prevSnapshot = JSON.parse(JSON.stringify(adminState));
+
+    // Optimistic reorder: UI langsung pindah dalam 0ms tanpa menunggu server
+    const current = getMediaList(adminState);
+    const byId = new Map(current.map((v) => [String(v.id), v]));
+    const nextVideos = orderedIds.map((id) => byId.get(id)).filter(Boolean);
+    adminState = {
+      ...adminState,
+      videos: isAutoRenumberEnabled() ? renumberAutoLabelsLocal(nextVideos) : nextVideos,
+    };
     lastAdminVideoSig = '';
+    renderAdminVideoList();
+    refreshAllViews();
+
     try {
       await adminMutate('reorder_videos', {
         orderedIds,
         autoRenumberLabels: isAutoRenumberEnabled(),
       });
-      showToast('Urutan video berhasil diperbarui!');
+      showToast('Urutan video diperbarui!');
     } catch (err) {
-      alert(err.message);
+      adminState = prevSnapshot;
       lastAdminVideoSig = '';
-      renderAdminVideoList();
+      renderAdminDashboard();
+      refreshAllViews();
+      showToast(`Gagal mengubah urutan: ${err.message}`);
     }
   }
 
@@ -1231,40 +1468,51 @@
   }
 
   async function fetchPublicState() {
-    const devId = getDeviceId();
-    const res = await fetch(`/api/vote?devId=${encodeURIComponent(devId)}`, { cache: 'no-store' });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      throw new Error(data.error || `Gagal memuat status voting (HTTP ${res.status}).`);
-    }
+    if (isFetchingPublic) return;
+    isFetchingPublic = true;
+    try {
+      const devId = getDeviceId();
+      const res = await fetch(`/api/vote?devId=${encodeURIComponent(devId)}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Gagal memuat status voting (HTTP ${res.status}).`);
+      }
 
-    updateServerClockOffset(data.serverTime);
-    publicState = data;
-    refreshAllViews();
-    checkCountdown(data);
-    processLiveFeedToasts(data.recentFeed);
+      updateServerClockOffset(data.serverTime);
+      publicState = data;
+      refreshAllViews();
+      checkCountdown(data);
+      processLiveFeedToasts(data.recentFeed);
+    } finally {
+      isFetchingPublic = false;
+    }
   }
 
   async function fetchAdminState() {
-    if (!adminPin) return;
-    const res = await fetch('/api/vote?admin=1', {
-      headers: { 'x-admin-pin': adminPin },
-      cache: 'no-store',
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      if (res.status === 401) {
-        adminPin = '';
-        adminState = null;
-        clearAdminStorage();
-        renderAdminDashboard();
-        refreshAllViews();
+    if (!adminPin || isFetchingAdmin) return;
+    isFetchingAdmin = true;
+    try {
+      const res = await fetch('/api/vote?admin=1', {
+        headers: { 'x-admin-pin': adminPin },
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        if (res.status === 401) {
+          adminPin = '';
+          adminState = null;
+          clearAdminStorage();
+          renderAdminDashboard();
+          refreshAllViews();
+        }
+        throw new Error(data.error || `Gagal memuat panel admin (HTTP ${res.status}).`);
       }
-      throw new Error(data.error || `Gagal memuat panel admin (HTTP ${res.status}).`);
+      adminState = data.state;
+      renderAdminDashboard();
+      refreshAllViews();
+    } finally {
+      isFetchingAdmin = false;
     }
-    adminState = data.state;
-    renderAdminDashboard();
-    refreshAllViews();
   }
 
   async function adminMutate(subAction, payload = {}) {
@@ -1294,23 +1542,45 @@
     adminState = data.state;
     renderAdminDashboard();
     refreshAllViews();
-    await fetchPublicState();
+    broadcastSync(subAction);
+    // Sinkronkan public state di latar belakang tanpa memblokir respons UI
+    fetchPublicState().catch(() => {});
     return data;
+  }
+
+  // Helper update cepat untuk toggle Admin (langsung berubah 0ms!)
+  async function optimisticToggle(patch, subAction, payload, successMsg) {
+    if (!adminState) return;
+    const prevSnapshot = JSON.parse(JSON.stringify(adminState));
+    adminState = { ...adminState, ...patch };
+    renderAdminDashboard();
+    refreshAllViews();
+    try {
+      await adminMutate(subAction, payload);
+      if (successMsg) showToast(successMsg);
+    } catch (err) {
+      adminState = prevSnapshot;
+      renderAdminDashboard();
+      refreshAllViews();
+      showToast(err.message);
+    }
   }
 
   async function submitVote() {
     const name = document.getElementById('voterName').value.trim();
     const unit = document.getElementById('voterUnit').value.trim();
     if (name.length < 2) {
-      alert('Masukkan Nama Lengkap minimal 2 karakter.');
+      showToast('Masukkan Nama Lengkap minimal 2 karakter.');
+      document.getElementById('voterName')?.focus();
       return;
     }
     if (!unit) {
-      alert('Masukkan Unit / Bagian / Jabatan.');
+      showToast('Masukkan Unit / Bagian / Jabatan.');
+      document.getElementById('voterUnit')?.focus();
       return;
     }
     if (!selectedVideoId) {
-      alert('Pilih salah satu video terlebih dahulu.');
+      showToast('Pilih salah satu video terlebih dahulu.');
       return;
     }
 
@@ -1344,13 +1614,14 @@
       }
       showToast('Suara kamu berhasil dicatat!');
       selectedVideoId = null;
+      broadcastSync('vote_cast');
       await fetchPublicState();
     } catch (err) {
-      alert(err.message);
+      showToast(err.message);
     } finally {
       btn.textContent = 'Kirim Suara';
       const viewState = getViewState();
-      if (viewState) renderVoteTab(viewState);
+      if (viewState) syncSelectionUiOnly(viewState);
     }
   }
 
@@ -1387,19 +1658,52 @@
   function openQrModal() {
     const shareUrl = `${window.location.origin}${window.location.pathname}`;
     const img = document.getElementById('qrImage');
-    const urlEl = document.getElementById('qrFallbackUrl');
-    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=${encodeURIComponent(shareUrl)}`;
+    const urlLink = document.getElementById('qrFallbackUrl');
+    const openBtn = document.getElementById('btnOpenQrUrl');
+
+    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=12&data=${encodeURIComponent(shareUrl)}`;
     img.onerror = () => {
       img.style.display = 'none';
     };
     img.onload = () => {
       img.style.display = 'block';
     };
-    urlEl.textContent = shareUrl;
+    if (urlLink) {
+      urlLink.textContent = shareUrl;
+      urlLink.href = shareUrl;
+    }
+    if (openBtn) {
+      openBtn.href = shareUrl;
+    }
     document.getElementById('qrModal').hidden = false;
   }
 
   function bindEvents() {
+    // Tombol ganti Tema Terang <-> Gelap
+    document.getElementById('btnThemeToggle')?.addEventListener('click', () => {
+      applyTheme(currentTheme === 'light' ? 'dark' : 'light');
+      showToast(currentTheme === 'light' ? 'Tema Terang aktif!' : 'Tema Gelap aktif!');
+    });
+
+    // Sakelar Mode Google Drive (Poster rapi vs Embed langsung)
+    document.getElementById('btnDriveModeToggle')?.addEventListener('click', () => {
+      drivePlayMode = drivePlayMode === 'poster' ? 'embed' : 'poster';
+      try {
+        localStorage.setItem(DRIVE_MODE_KEY, drivePlayMode);
+      } catch {
+        // abaikan
+      }
+      if (drivePlayMode === 'poster') activatedDriveIds.clear();
+      lastVoteGridRenderKey = '';
+      const viewState = getViewState();
+      if (viewState) renderVoteTab(viewState);
+      showToast(
+        drivePlayMode === 'poster'
+          ? 'Mode Drive: Poster + Klik Putar'
+          : 'Mode Drive: Embed langsung di semua kartu'
+      );
+    });
+
     // Akses rahasia: klik logo BCA 3x cepat -> masuk tab Admin
     document.getElementById('bcaLogoSecret')?.addEventListener('click', () => {
       secretClickCount += 1;
@@ -1418,22 +1722,46 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    document.getElementById('searchVideoInput')?.addEventListener('input', () => {
-      const viewState = getViewState();
-      if (viewState) renderVoteTab(viewState);
-    });
+    // Search filter instan (tanpa rebuild iframe)
+    document.getElementById('searchVideoInput')?.addEventListener('input', applyVoteSearchFilter);
 
+    // Klik "▶ Putar Video" (Drive poster) & "Pilih Video Ini" (instan 0ms)
     document.getElementById('videoGrid')?.addEventListener('click', (e) => {
+      const playDriveBtn = e.target.closest('button[data-play-drive]');
+      if (playDriveBtn) {
+        const vidId = playDriveBtn.dataset.playDrive;
+        const videos = getMediaList(getViewState());
+        const idx = videos.findIndex((x) => x.id === vidId);
+        if (idx === -1) return;
+        const v = videos[idx];
+        const embed = window.VideoHelpers?.getVideoEmbedInfo(v.driveUrl || v.url || '', v.driveId);
+        if (!embed || !embed.embedUrl) return;
+
+        activatedDriveIds.add(vidId);
+        const frameWrap = document.querySelector(`.video-frame-wrap[data-frame-for="${CSS.escape(vidId)}"]`);
+        if (frameWrap) {
+          frameWrap.innerHTML = buildMediaInnerHtml(embed, vidId, getVideoDisplayName(v, idx), true);
+          if (embed.externalUrl && !document.querySelector(`.drive-login-tip[data-tip-for="${CSS.escape(vidId)}"]`)) {
+            const tip = document.createElement('div');
+            tip.className = 'drive-login-tip';
+            tip.dataset.tipFor = vidId;
+            tip.innerHTML = `<span>Minta login Google?</span><a href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer">Buka di Tab / App Drive ↗</a>`;
+            frameWrap.insertAdjacentElement('afterend', tip);
+          }
+        }
+        return;
+      }
+
       const pickBtn = e.target.closest('button[data-pick-video]');
       if (!pickBtn || pickBtn.disabled) return;
       selectedVideoId = pickBtn.dataset.pickVideo;
       const viewState = getViewState();
-      if (viewState) renderVoteTab(viewState);
+      if (viewState) syncSelectionUiOnly(viewState);
     });
 
     document.getElementById('btnSubmitVote')?.addEventListener('click', submitVote);
 
-    // QR & Proyektor (Fullscreen penuh di tab yang sedang aktif)
+    // QR & Proyektor (Fullscreen penuh dengan head bar & navigasi tetap tampil)
     document.getElementById('btnOpenQr')?.addEventListener('click', openQrModal);
     document.getElementById('btnCloseQrModal')?.addEventListener('click', () => {
       document.getElementById('qrModal').hidden = true;
@@ -1455,7 +1783,6 @@
         enterProjectorMode();
       }
     });
-    document.getElementById('btnExitProjector')?.addEventListener('click', exitProjectorMode);
 
     document.addEventListener('fullscreenchange', () => {
       if (!isFullscreenActive() && document.body.classList.contains('projector-mode')) {
@@ -1554,12 +1881,11 @@
 
       saveAdminStorage(pin);
       pinInput.value = '';
+      showToast('Login Admin berhasil!');
 
-      try {
-        await window.BackupAdmin?.loadList();
-      } catch {
-        showToast('Login Admin berhasil, namun daftar backup masih bermasalah. Cek pesan di panel Backup.');
-      }
+      window.BackupAdmin?.loadList().catch(() => {
+        showToast('Daftar backup belum termuat. Cek pesan di panel Backup.');
+      });
     });
 
     document.getElementById('adminPinInput')?.addEventListener('keydown', (e) => {
@@ -1577,9 +1903,15 @@
       refreshAllViews();
     });
 
-    // Kontrol Admin
+    // Kontrol Admin (Optimistic UI — berubah 0ms!)
     document.getElementById('btnToggleOpen')?.addEventListener('click', () => {
-      adminMutate('toggle_open', { isOpen: !adminState?.isOpen }).catch((e) => alert(e.message));
+      const nextOpen = !adminState?.isOpen;
+      optimisticToggle(
+        { isOpen: nextOpen, status: nextOpen ? 'open' : 'closed' },
+        'toggle_open',
+        { isOpen: nextOpen },
+        nextOpen ? 'Voting DIBUKA!' : 'Voting DITUTUP!'
+      );
     });
 
     document.getElementById('btnCountdown5')?.addEventListener('click', () => {
@@ -1589,7 +1921,7 @@
         );
         if (!proceed) return;
       }
-      adminMutate('trigger_countdown', { seconds: 5 }).catch((e) => alert(e.message));
+      adminMutate('trigger_countdown', { seconds: 5 }).catch((e) => showToast(e.message));
     });
 
     document.getElementById('btnToggleVideosHidden')?.addEventListener('click', () => {
@@ -1598,41 +1930,61 @@
         ? 'Tutup akses video untuk seluruh pengunjung reguler? (Admin tetap dapat melihat & mengedit video, link disembunyikan dari publik, dan suara baru sementara diblokir.)'
         : 'Buka kembali akses video untuk seluruh pengunjung?';
       if (!confirm(msg)) return;
-      adminMutate('toggle_videos_hidden', { videosHidden: nextHidden })
-        .then(() => showToast(nextHidden ? 'Akses video ditutup untuk pengunjung.' : 'Akses video dibuka kembali.'))
-        .catch((e) => alert(e.message));
+      optimisticToggle(
+        { videosHidden: nextHidden },
+        'toggle_videos_hidden',
+        { videosHidden: nextHidden },
+        nextHidden ? 'Akses video ditutup untuk pengunjung.' : 'Akses video dibuka kembali!'
+      );
     });
 
     document.getElementById('btnToggleQc')?.addEventListener('click', () => {
-      adminMutate('toggle_quick_count', { showQuickCount: !adminState?.showQuickCount }).catch((e) => alert(e.message));
+      const nextQc = !adminState?.showQuickCount;
+      optimisticToggle(
+        { showQuickCount: nextQc },
+        'toggle_quick_count',
+        { showQuickCount: nextQc },
+        nextQc ? 'Quick Count ditampilkan ke publik!' : 'Quick Count disembunyikan.'
+      );
     });
+
     document.getElementById('btnToggleWinners')?.addEventListener('click', () => {
-      adminMutate('toggle_winner_reveal', { showWinnerReveal: !adminState?.showWinnerReveal }).catch((e) => alert(e.message));
+      const nextWin = !adminState?.showWinnerReveal;
+      optimisticToggle(
+        { showWinnerReveal: nextWin },
+        'toggle_winner_reveal',
+        { showWinnerReveal: nextWin },
+        nextWin ? 'Pengumuman Pemenang dibuka!' : 'Pengumuman Pemenang disembunyikan.'
+      );
     });
+
     document.getElementById('btnResetVotesOnly')?.addEventListener('click', () => {
       const typed = prompt('Suara sesi ini akan di-AUTO-BACKUP dulu lalu direset ke 0 (status DITUTUP).\n\nKetik RESET untuk konfirmasi:');
       if (typed !== 'RESET') return;
       adminMutate('reset_votes_only', {})
         .then(() => {
           window.BackupAdmin?.loadList().catch(() => {});
-          alert('Suara berhasil direset ke 0 (salinan aman sudah tersimpan di tabel backup).');
+          showToast('Suara berhasil direset ke 0 (backup aman tersimpan).');
         })
-        .catch((e) => alert(e.message));
+        .catch((e) => showToast(e.message));
     });
 
     document.getElementById('btnSaveSessionInfo')?.addEventListener('click', () => {
       const activeSession = document.getElementById('adminSessionKeyInput').value.trim();
       const activeSessionLabel = document.getElementById('adminSessionLabelInput').value.trim();
       if (!activeSession || !activeSessionLabel) {
-        alert('Kode dan nama sesi wajib diisi.');
+        showToast('Kode dan nama sesi wajib diisi.');
         return;
       }
-      adminMutate('update_session_info', { activeSession, activeSessionLabel })
-        .then(() => showToast('Identitas sesi diperbarui.'))
-        .catch((e) => alert(e.message));
+      optimisticToggle(
+        { activeSession, activeSessionLabel },
+        'update_session_info',
+        { activeSession, activeSessionLabel },
+        'Identitas sesi diperbarui!'
+      );
     });
 
-    // Tambah Video Satu-Satu (label kosong otomatis lanjut # bila checkbox aktif)
+    // Tambah Video Satu-Satu
     document.getElementById('btnAddSingleVideo')?.addEventListener('click', async () => {
       const titleEl = document.getElementById('addVideoTitle');
       const teamEl = document.getElementById('addVideoTeam');
@@ -1654,6 +2006,7 @@
       btn.disabled = true;
       btn.textContent = 'Menyimpan...';
       try {
+        lastAdminVideoSig = '';
         await adminMutate('add_video', {
           title,
           team,
@@ -1669,14 +2022,14 @@
         descEl.value = '';
         showToast('Video baru berhasil ditambahkan!');
       } catch (err) {
-        alert(err.message);
+        showToast(err.message);
       } finally {
         btn.disabled = false;
         btn.textContent = '+ Tambah Video';
       }
     });
 
-    // Tombol Rapikan Label #1–N secara manual
+    // Rapikan Label #1–N secara manual
     document.getElementById('btnRenumberVideos')?.addEventListener('click', async () => {
       const videos = getMediaList(adminState);
       if (videos.length === 0) return;
@@ -1686,11 +2039,11 @@
         await adminMutate('renumber_video_labels', { forceAll: true });
         showToast('Semua label video berhasil dirapikan!');
       } catch (err) {
-        alert(err.message);
+        showToast(err.message);
       }
     });
 
-    // Edit, Hapus & Pindah Posisi (▲ / ▼) pada Daftar Admin
+    // Edit, Hapus & Pindah Posisi (▲ / ▼)
     const adminListEl = document.getElementById('adminVideoList');
     adminListEl?.addEventListener('click', async (e) => {
       const moveBtn = e.target.closest('button[data-move-video]');
@@ -1723,6 +2076,7 @@
         const votes = idx >= 0 ? Number(list[idx].votes || 0) : 0;
         if (!confirm(`Hapus video "${name}" (${votes} suara)?\nTindakan ini tidak dapat dibatalkan.`)) return;
         try {
+          activatedDriveIds.delete(targetId);
           lastAdminVideoSig = '';
           await adminMutate('delete_video', {
             id: targetId,
@@ -1730,12 +2084,12 @@
           });
           showToast(`Video "${name}" berhasil dihapus.`);
         } catch (err) {
-          alert(err.message);
+          showToast(err.message);
         }
       }
     });
 
-    // Drag & Drop Reorder di Daftar Video Admin (PC / Laptop)
+    // Drag & Drop Reorder (PC / Laptop)
     adminListEl?.addEventListener('dragstart', (e) => {
       const row = e.target.closest('.admin-video-row');
       if (!row) return;
@@ -1821,7 +2175,7 @@
         closeVideoEditModal();
         showToast('Detail video berhasil diperbarui!');
       } catch (err) {
-        alert(err.message);
+        showToast(err.message);
       } finally {
         btn.disabled = false;
         btn.textContent = 'Simpan Perubahan';
@@ -1834,7 +2188,7 @@
       }
     });
 
-    // Kelola Daftar Video (Mode Edit Massal / Teks)
+    // Kelola Daftar Video (Mode Edit Massal)
     document.getElementById('btnLoadCurrentVideosToBox')?.addEventListener('click', () => {
       const text = window.VideoHelpers?.formatVideosToBulkText(getMediaList(adminState)) || '';
       document.getElementById('adminVideosBulkInput').value = text;
@@ -1844,7 +2198,7 @@
       const raw = document.getElementById('adminVideosBulkInput').value;
       const parsed = window.VideoHelpers?.parseVideoBulkText(raw) || [];
       if (parsed.length === 0) {
-        alert('Isi minimal 1 baris video.');
+        showToast('Isi minimal 1 baris video.');
         return;
       }
       const currentList = getMediaList(adminState);
@@ -1860,15 +2214,15 @@
       });
       lastAdminVideoSig = '';
       adminMutate('set_videos', { videos: merged, preserveVotes: true })
-        .then(() => alert(`Daftar ${merged.length} video berhasil disimpan (suara lama tetap terjaga).`))
-        .catch((e) => alert(e.message));
+        .then(() => showToast(`${merged.length} video tersimpan (suara tetap terjaga).`))
+        .catch((e) => showToast(e.message));
     });
 
     document.getElementById('btnSaveVideosReset')?.addEventListener('click', () => {
       const raw = document.getElementById('adminVideosBulkInput').value;
       const parsed = window.VideoHelpers?.parseVideoBulkText(raw) || [];
       if (parsed.length === 0) {
-        alert('Isi minimal 1 baris video.');
+        showToast('Isi minimal 1 baris video.');
         return;
       }
       const typed = prompt(`Daftar video lama & skor akan di-AUTO-BACKUP dulu, lalu diganti ${parsed.length} video baru (skor 0, status DITUTUP).\n\nKetik GANTI untuk lanjut:`);
@@ -1877,18 +2231,18 @@
       adminMutate('set_videos', { videos: parsed, preserveVotes: false })
         .then(() => {
           window.BackupAdmin?.loadList().catch(() => {});
-          alert(`Daftar ${parsed.length} video baru tersimpan dan suara direset ke 0.`);
+          showToast(`${parsed.length} video baru tersimpan dan suara direset ke 0.`);
         })
-        .catch((e) => alert(e.message));
+        .catch((e) => showToast(e.message));
     });
 
-    // Audit Log Live (Anulir, Reset, Filter, Refresh, Export)
+    // Audit Log Live
     document.getElementById('auditSearchInput')?.addEventListener('input', renderLiveAuditLog);
     document.getElementById('auditVideoFilter')?.addEventListener('change', renderLiveAuditLog);
     document.getElementById('btnRefreshLiveAudit')?.addEventListener('click', () => {
       fetchAdminState()
-        .then(() => showToast('Data Audit Log berhasil disinkronkan!'))
-        .catch((e) => alert(e.message));
+        .then(() => showToast('Data Audit Log disinkronkan!'))
+        .catch((e) => showToast(e.message));
     });
     document.getElementById('btnExportLiveCsv')?.addEventListener('click', exportLiveCsv);
 
@@ -1911,33 +2265,59 @@
         if (!confirm(`ANULIR suara milik "${label}"?\n\nSkor video terkait akan dikurangi 1 dan entri dihapus dari log.`)) return;
         adminMutate('void_vote', payload)
           .then(() => showToast(`Suara "${label}" berhasil dianulir.`))
-          .catch((err) => alert(err.message));
+          .catch((err) => showToast(err.message));
       } else if (act === 'reset') {
         if (!confirm(`RESET 1 suara milik "${label}"?\n\nSkor video terkait dikurangi 1, pemilih bisa vote ulang, dan jatah reset berkurang 1.`)) return;
         adminMutate('reset_voter_votes', payload)
           .then(() => showToast(`1 suara "${label}" berhasil di-reset.`))
-          .catch((err) => alert(err.message));
+          .catch((err) => showToast(err.message));
       }
     });
 
-    // Sinkronisasi bila Anulir / Reset dijalankan dari tombol popup 📋 Log
+    // Sinkronisasi dari popup Log audit-panel.js
     window.addEventListener('bca-audit-updated', (e) => {
       if (e.detail?.state) {
         adminState = e.detail.state;
         renderAdminDashboard();
         refreshAllViews();
+        broadcastSync('audit_updated');
         fetchPublicState().catch(() => {});
+      }
+    });
+
+    // Sinkronisasi instan lintas tab & saat kembali fokus ke browser
+    if (syncChannel) {
+      syncChannel.addEventListener('message', () => {
+        fetchPublicState().catch(() => {});
+        if (adminPin) fetchAdminState().catch(() => {});
+      });
+    }
+    window.addEventListener('focus', () => {
+      fetchPublicState().catch(() => {});
+      if (adminPin && activeTab === 'admin') fetchAdminState().catch(() => {});
+    });
+    window.addEventListener('online', () => {
+      fetchPublicState().catch(() => {});
+      if (adminPin) fetchAdminState().catch(() => {});
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        fetchPublicState().catch(() => {});
+        if (adminPin && activeTab === 'admin') fetchAdminState().catch(() => {});
       }
     });
   }
 
   async function init() {
+    applyTheme(currentTheme);
+
     window.BackupAdmin?.init({
       getPin: () => adminPin,
       getCurrentState: () => adminState,
       onStateChanged: () => {
         lastVoteGridRenderKey = '';
         lastAdminVideoSig = '';
+        broadcastSync('backup_changed');
         fetchPublicState().catch(() => {});
         fetchAdminState().catch(() => {});
       },
