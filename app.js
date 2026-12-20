@@ -35,8 +35,13 @@
   let confettiAnimId = null;
   let confettiParticles = [];
 
-  // Cache iframe yang sudah dibuka agar HP tidak berat
-  const openedVideoIds = new Set();
+  // Cache agar polling 4 detik tidak mereload iframe video yang sedang diputar
+  let lastVoteGridRenderKey = '';
+
+  // Kontrol drag & drop di panel admin
+  let isDraggingAdminVideo = false;
+  let draggedVideoId = null;
+  let lastAdminVideoSig = '';
 
   function isAdminLoggedIn() {
     return Boolean(adminPin && adminState);
@@ -45,6 +50,15 @@
   function syncAdminNavVisibility() {
     const btn = document.getElementById('navAdminTabBtn');
     if (btn) btn.hidden = !isAdminLoggedIn();
+  }
+
+  function isAutoRenumberEnabled() {
+    const chk = document.getElementById('chkAutoRenumber');
+    return chk ? Boolean(chk.checked) : true;
+  }
+
+  function isRawVideoId(val) {
+    return /^vid-[a-z0-9-]+$/i.test(String(val || '').trim());
   }
 
   function getDeviceId() {
@@ -115,7 +129,6 @@
     return Array.isArray(state.videos) ? state.videos : [];
   }
 
-  // Jika login Admin, seluruh tab menampilkan pratinjau penuh dari adminState (termasuk yang dikunci/hidden)
   function getViewState() {
     if (isAdminLoggedIn()) {
       const rawVideos = getMediaList(adminState);
@@ -578,14 +591,18 @@
       if (videosHidden) {
         if (dock) dock.hidden = true;
         selectedVideoId = null;
+        if (grid) grid.innerHTML = '';
+        lastVoteGridRenderKey = '';
         return;
       }
     }
 
     if (state.hasVoted && !isAdmin) {
-      alreadyInfo.textContent = state.votedForTitle
-        ? `Pilihan kamu yang tercatat: "${state.votedForTitle}".`
-        : 'Hak suara kamu pada sesi ini sudah tercatat di server.';
+      const cleanChoice =
+        state.votedForTitle && !isRawVideoId(state.votedForTitle)
+          ? state.votedForTitle
+          : 'Video yang sebelumnya kamu pilih (sudah diperbarui panitia)';
+      alreadyInfo.textContent = `Pilihan kamu yang tercatat: "${cleanChoice}".`;
     }
 
     if (dock) {
@@ -608,8 +625,12 @@
       : videos;
 
     if (videos.length === 0) {
-      grid.innerHTML =
-        '<div class="card empty-state">Belum ada video kandidat di sesi ini. Admin dapat mengisi dari tab Admin Panitia.</div>';
+      const emptyKey = 'EMPTY';
+      if (lastVoteGridRenderKey !== emptyKey) {
+        grid.innerHTML =
+          '<div class="card empty-state">Belum ada video kandidat di sesi ini. Admin dapat mengisi dari tab Admin Panitia.</div>';
+        lastVoteGridRenderKey = emptyKey;
+      }
       selectedVideoId = null;
       selectedBanner.textContent = 'Belum ada video dipilih';
       submitBtn.disabled = true;
@@ -620,86 +641,95 @@
       selectedVideoId = null;
     }
 
-    grid.innerHTML = filtered
-      .map((v) => {
-        const originalIdx = videos.findIndex((x) => x.id === v.id);
-        const isSelected = selectedVideoId === v.id;
-        const rawLink = v.driveUrl || v.url || '';
-        const embed = window.VideoHelpers?.getVideoEmbedInfo(rawLink, v.driveId) || {
-          type: 'none',
-          embedUrl: '',
-          externalUrl: '',
-          buttonLabel: '',
-        };
-        const isOpened = openedVideoIds.has(v.id);
+    const canPick = state.isOpen && !state.hasVoted && !isCountingDown && !videosHidden && !isAdmin;
 
-        let mediaHtml = '<div class="video-placeholder"><span>Link video belum tersedia</span></div>';
-        if (embed.type === 'mp4' && embed.embedUrl) {
-          mediaHtml = isOpened
-            ? `<video controls playsinline preload="metadata" src="${escapeHtml(embed.embedUrl)}"></video>`
-            : `<div class="video-placeholder">
-                 <span>Video MP4 siap diputar</span>
-                 <button type="button" class="btn btn-ghost btn-sm" data-open-video="${escapeHtml(v.id)}">Putar Video</button>
-               </div>`;
-        } else if ((embed.type === 'drive' || embed.type === 'youtube') && embed.embedUrl) {
-          const sourceLabel = embed.type === 'youtube' ? 'YouTube' : 'Google Drive';
-          mediaHtml = isOpened
-            ? `<iframe src="${escapeHtml(embed.embedUrl)}" allow="autoplay; fullscreen" loading="lazy" title="${escapeHtml(getVideoDisplayName(v, originalIdx))}"></iframe>`
-            : `<div class="video-placeholder">
-                 <span>Video siap diputar (${sourceLabel})</span>
-                 <button type="button" class="btn btn-ghost btn-sm" data-open-video="${escapeHtml(v.id)}">Putar Video</button>
-               </div>`;
-        } else if (embed.type === 'external' && embed.externalUrl) {
-          mediaHtml = `<div class="video-placeholder">
-            <span>Link video eksternal tersedia</span>
-            <a class="btn btn-ghost btn-sm" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(embed.buttonLabel || 'Buka Link')}</a>
-          </div>`;
-        }
+    // Hanya rebuild grid video bila ada perubahan nyata agar iframe yang sedang diputar tidak ter-reset
+    const gridKey = JSON.stringify({
+      isAdmin,
+      canPick,
+      selectedVideoId,
+      query,
+      videos: videos.map((v, i) => [
+        v.id,
+        getVideoLabel(v, i),
+        String(v.title ?? ''),
+        String(v.team ?? ''),
+        String(v.description ?? ''),
+        String(v.driveUrl || v.url || ''),
+        String(v.driveId || ''),
+      ]),
+    });
 
-        const canPick = state.isOpen && !state.hasVoted && !isCountingDown && !videosHidden && !isAdmin;
+    if (gridKey !== lastVoteGridRenderKey) {
+      lastVoteGridRenderKey = gridKey;
+      grid.innerHTML = filtered
+        .map((v) => {
+          const originalIdx = videos.findIndex((x) => x.id === v.id);
+          const isSelected = selectedVideoId === v.id;
+          const rawLink = v.driveUrl || v.url || '';
+          const embed = window.VideoHelpers?.getVideoEmbedInfo(rawLink, v.driveId) || {
+            type: 'none',
+            embedUrl: '',
+            externalUrl: '',
+            buttonLabel: '',
+          };
 
-        const labelText = getVideoLabel(v, originalIdx);
-        const titleText = String(v.title ?? '').trim();
-        const teamText = String(v.team ?? '').trim();
-        const descText = String(v.description ?? '').trim();
-        const shortCornerLabel =
-          embed.type === 'youtube' ? 'YT ↗' : embed.type === 'drive' ? 'Drive ↗' : 'Link ↗';
+          // Player langsung dipasang di dalam kartu agar 1x klik langsung play tanpa reload saat polling
+          let mediaHtml = '<div class="video-placeholder"><span>Link video belum tersedia</span></div>';
+          if (embed.type === 'mp4' && embed.embedUrl) {
+            mediaHtml = `<video controls playsinline preload="metadata" src="${escapeHtml(embed.embedUrl)}"></video>`;
+          } else if ((embed.type === 'drive' || embed.type === 'youtube') && embed.embedUrl) {
+            mediaHtml = `<iframe src="${escapeHtml(embed.embedUrl)}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${escapeHtml(getVideoDisplayName(v, originalIdx))}"></iframe>`;
+          } else if (embed.type === 'external' && embed.externalUrl) {
+            mediaHtml = `<div class="video-placeholder">
+              <span>Link video eksternal tersedia</span>
+              <a class="btn btn-ghost btn-sm" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(embed.buttonLabel || 'Buka Link')}</a>
+            </div>`;
+          }
 
-        return `
-          <article class="video-card ${isSelected ? 'selected' : ''}">
-            <div class="video-card-head">
-              <div class="video-card-meta">
-                ${labelText ? `<div class="video-num">${escapeHtml(labelText)}</div>` : ''}
-                ${titleText ? `<h3 class="video-title">${escapeHtml(titleText)}</h3>` : ''}
-                ${teamText ? `<div class="video-team">${escapeHtml(teamText)}</div>` : ''}
-                ${descText ? `<div class="video-desc">${escapeHtml(descText)}</div>` : ''}
+          const labelText = getVideoLabel(v, originalIdx);
+          const titleText = String(v.title ?? '').trim();
+          const teamText = String(v.team ?? '').trim();
+          const descText = String(v.description ?? '').trim();
+          const shortCornerLabel =
+            embed.type === 'youtube' ? 'YT ↗' : embed.type === 'drive' ? 'Drive ↗' : 'Link ↗';
+
+          return `
+            <article class="video-card ${isSelected ? 'selected' : ''}">
+              <div class="video-card-head">
+                <div class="video-card-meta">
+                  ${labelText ? `<div class="video-num">${escapeHtml(labelText)}</div>` : ''}
+                  ${titleText ? `<h3 class="video-title">${escapeHtml(titleText)}</h3>` : ''}
+                  ${teamText ? `<div class="video-team">${escapeHtml(teamText)}</div>` : ''}
+                  ${descText ? `<div class="video-desc">${escapeHtml(descText)}</div>` : ''}
+                </div>
+                ${
+                  embed.externalUrl
+                    ? `<a class="drive-corner-link" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer" title="Buka video di tab baru">${shortCornerLabel}</a>`
+                    : ''
+                }
               </div>
-              ${
-                embed.externalUrl
-                  ? `<a class="drive-corner-link" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer" title="Buka video di tab baru">${shortCornerLabel}</a>`
-                  : ''
-              }
-            </div>
-            <div class="video-frame-wrap">${mediaHtml}</div>
-            <div class="video-pick-center">
-              <button
-                type="button"
-                class="btn ${isSelected ? 'btn-primary' : 'btn-ghost'} btn-sm btn-pick"
-                data-pick-video="${escapeHtml(v.id)}"
-                ${canPick ? '' : 'disabled'}
-              >
-                ${isSelected ? 'Dipilih ✓' : 'Pilih Video Ini'}
-              </button>
-            </div>
-          </article>
-        `;
-      })
-      .join('');
+              <div class="video-frame-wrap">${mediaHtml}</div>
+              <div class="video-pick-center">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-pick ${isSelected ? 'is-selected' : ''}"
+                  data-pick-video="${escapeHtml(v.id)}"
+                  ${canPick ? '' : 'disabled'}
+                >
+                  ${isSelected ? 'Dipilih ✓' : 'Pilih Video Ini'}
+                </button>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
 
     const pickedIdx = videos.findIndex((v) => v.id === selectedVideoId);
     const picked = pickedIdx >= 0 ? videos[pickedIdx] : null;
     selectedBanner.textContent = picked ? `Pilihan: ${getVideoDisplayName(picked, pickedIdx)}` : 'Belum ada video dipilih';
-    submitBtn.disabled = !picked || !state.isOpen || state.hasVoted || isCountingDown || videosHidden || isAdmin;
+    submitBtn.disabled = !picked || !canPick;
   }
 
   function renderQuickCountTab(state) {
@@ -757,7 +787,7 @@
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 
-    const colors = ['#ffd166', '#00e5ff', '#ff3fa4', '#10b981', '#ffffff', '#a855f7'];
+    const colors = ['#ffd166', '#00e5ff', '#ff3fa4', '#22c55e', '#ffffff', '#a855f7'];
     confettiParticles = Array.from({ length: intensity }, () => ({
       x: Math.random() * canvas.width,
       y: -20 - Math.random() * canvas.height * 0.4,
@@ -1030,7 +1060,15 @@
   function renderAdminVideoList() {
     const container = document.getElementById('adminVideoList');
     if (!container || !adminState) return;
+    if (isDraggingAdminVideo) return; // Jangan ganggu saat admin sedang menggeser baris
+
     const videos = getMediaList(adminState);
+    const sig = JSON.stringify(
+      videos.map((v, i) => [v.id, getVideoLabel(v, i), v.title, v.team, v.description, v.driveUrl || v.url, v.votes])
+    );
+    if (sig === lastAdminVideoSig && container.children.length > 0) return;
+    lastAdminVideoSig = sig;
+
     if (videos.length === 0) {
       container.innerHTML = '<div class="empty-state">Belum ada video kandidat. Tambahkan dari form di atas.</div>';
       return;
@@ -1048,20 +1086,26 @@
 
         const displayHeading = titleText || labelText || `(Tanpa Judul #${idx + 1})`;
         const subParts = [];
-        if (labelText && titleText) subParts.push(labelText);
+        if (labelText) subParts.push(`Label: ${labelText}`);
         if (teamText) subParts.push(teamText);
         if (descText) subParts.push(descText);
         if (!hasLink) subParts.push('⚠️ Link belum diisi');
 
         return `
-          <div class="admin-video-row">
-            <div class="admin-video-info">
-              <div class="admin-video-title-line">#${idx + 1} ${escapeHtml(displayHeading)}</div>
-              <div class="admin-video-sub">
-                ${escapeHtml(subParts.join(' • ') || 'Tanpa keterangan')} • <span class="admin-video-votes">${votes} Suara</span>
+          <div class="admin-video-row" draggable="true" data-video-row-id="${escapeHtml(v.id)}">
+            <div class="admin-video-left">
+              <span class="drag-handle" title="Geser untuk mengubah urutan">⋮⋮</span>
+              <span class="admin-order-num">#${idx + 1}</span>
+              <div class="admin-video-info">
+                <div class="admin-video-title-line">${escapeHtml(displayHeading)}</div>
+                <div class="admin-video-sub">
+                  ${escapeHtml(subParts.join(' • ') || 'Tanpa keterangan')} • <span class="admin-video-votes">${votes} Suara</span>
+                </div>
               </div>
             </div>
             <div class="admin-video-actions">
+              <button type="button" class="btn btn-ghost btn-sm btn-move-mini" data-move-video="up" data-video-id="${escapeHtml(v.id)}" ${idx === 0 ? 'disabled' : ''} title="Naikkan posisi">▲</button>
+              <button type="button" class="btn btn-ghost btn-sm btn-move-mini" data-move-video="down" data-video-id="${escapeHtml(v.id)}" ${idx === videos.length - 1 ? 'disabled' : ''} title="Turunkan posisi">▼</button>
               <button type="button" class="btn btn-ghost btn-sm" data-edit-video="${escapeHtml(v.id)}">Edit</button>
               <button type="button" class="btn btn-danger btn-sm" data-delete-video="${escapeHtml(v.id)}">Hapus</button>
             </div>
@@ -1069,6 +1113,21 @@
         `;
       })
       .join('');
+  }
+
+  async function saveReorderedIds(orderedIds) {
+    lastAdminVideoSig = '';
+    try {
+      await adminMutate('reorder_videos', {
+        orderedIds,
+        autoRenumberLabels: isAutoRenumberEnabled(),
+      });
+      showToast('Urutan video berhasil diperbarui!');
+    } catch (err) {
+      alert(err.message);
+      lastAdminVideoSig = '';
+      renderAdminVideoList();
+    }
   }
 
   let lastAuditVideoSig = '';
@@ -1365,18 +1424,11 @@
     });
 
     document.getElementById('videoGrid')?.addEventListener('click', (e) => {
-      const viewState = getViewState();
-      const openBtn = e.target.closest('button[data-open-video]');
-      if (openBtn) {
-        openedVideoIds.add(openBtn.dataset.openVideo);
-        if (viewState) renderVoteTab(viewState);
-        return;
-      }
       const pickBtn = e.target.closest('button[data-pick-video]');
-      if (pickBtn) {
-        selectedVideoId = pickBtn.dataset.pickVideo;
-        if (viewState) renderVoteTab(viewState);
-      }
+      if (!pickBtn || pickBtn.disabled) return;
+      selectedVideoId = pickBtn.dataset.pickVideo;
+      const viewState = getViewState();
+      if (viewState) renderVoteTab(viewState);
     });
 
     document.getElementById('btnSubmitVote')?.addEventListener('click', submitVote);
@@ -1416,7 +1468,7 @@
       }
     });
 
-    // Podium Reveal & Animasi Juara (berfungsi juga pada pratinjau Admin)
+    // Podium Reveal & Animasi Juara
     document.getElementById('btnRevealNext')?.addEventListener('click', () => {
       const viewState = getViewState();
       if (isRevealing || !viewState) return;
@@ -1517,6 +1569,8 @@
     document.getElementById('btnAdminLogout')?.addEventListener('click', () => {
       adminPin = '';
       adminState = null;
+      lastVoteGridRenderKey = '';
+      lastAdminVideoSig = '';
       clearAdminStorage();
       renderAdminDashboard();
       switchTab('vote');
@@ -1578,7 +1632,7 @@
         .catch((e) => alert(e.message));
     });
 
-    // Tambah Video Satu-Satu (Semua kolom teks opsional)
+    // Tambah Video Satu-Satu (label kosong otomatis lanjut # bila checkbox aktif)
     document.getElementById('btnAddSingleVideo')?.addEventListener('click', async () => {
       const titleEl = document.getElementById('addVideoTitle');
       const teamEl = document.getElementById('addVideoTeam');
@@ -1600,7 +1654,14 @@
       btn.disabled = true;
       btn.textContent = 'Menyimpan...';
       try {
-        await adminMutate('add_video', { title, team, label, driveUrl, description });
+        await adminMutate('add_video', {
+          title,
+          team,
+          label,
+          driveUrl,
+          description,
+          autoLabel: isAutoRenumberEnabled(),
+        });
         titleEl.value = '';
         teamEl.value = '';
         labelEl.value = '';
@@ -1615,13 +1676,44 @@
       }
     });
 
-    // Edit & Hapus Video pada Daftar Admin
-    document.getElementById('adminVideoList')?.addEventListener('click', async (e) => {
+    // Tombol Rapikan Label #1–N secara manual
+    document.getElementById('btnRenumberVideos')?.addEventListener('click', async () => {
+      const videos = getMediaList(adminState);
+      if (videos.length === 0) return;
+      if (!confirm(`Rapikan seluruh label video sesuai urutannya menjadi VIDEO #1 sampai VIDEO #${videos.length}?\n(Jumlah suara & judul tidak berubah.)`)) return;
+      try {
+        lastAdminVideoSig = '';
+        await adminMutate('renumber_video_labels', { forceAll: true });
+        showToast('Semua label video berhasil dirapikan!');
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    // Edit, Hapus & Pindah Posisi (▲ / ▼) pada Daftar Admin
+    const adminListEl = document.getElementById('adminVideoList');
+    adminListEl?.addEventListener('click', async (e) => {
+      const moveBtn = e.target.closest('button[data-move-video]');
+      if (moveBtn) {
+        const dir = moveBtn.dataset.moveVideo;
+        const targetId = String(moveBtn.dataset.videoId || '');
+        const list = getMediaList(adminState);
+        const ids = list.map((v) => String(v.id));
+        const idx = ids.indexOf(targetId);
+        if (idx === -1) return;
+        const swapIdx = dir === 'up' ? idx - 1 : idx + 1;
+        if (swapIdx < 0 || swapIdx >= ids.length) return;
+        [ids[idx], ids[swapIdx]] = [ids[swapIdx], ids[idx]];
+        await saveReorderedIds(ids);
+        return;
+      }
+
       const editBtn = e.target.closest('button[data-edit-video]');
       if (editBtn) {
         openVideoEditModal(editBtn.dataset.editVideo);
         return;
       }
+
       const delBtn = e.target.closest('button[data-delete-video]');
       if (delBtn) {
         const targetId = delBtn.dataset.deleteVideo;
@@ -1631,12 +1723,82 @@
         const votes = idx >= 0 ? Number(list[idx].votes || 0) : 0;
         if (!confirm(`Hapus video "${name}" (${votes} suara)?\nTindakan ini tidak dapat dibatalkan.`)) return;
         try {
-          await adminMutate('delete_video', { id: targetId });
+          lastAdminVideoSig = '';
+          await adminMutate('delete_video', {
+            id: targetId,
+            autoRenumberLabels: isAutoRenumberEnabled(),
+          });
           showToast(`Video "${name}" berhasil dihapus.`);
         } catch (err) {
           alert(err.message);
         }
       }
+    });
+
+    // Drag & Drop Reorder di Daftar Video Admin (PC / Laptop)
+    adminListEl?.addEventListener('dragstart', (e) => {
+      const row = e.target.closest('.admin-video-row');
+      if (!row) return;
+      draggedVideoId = row.dataset.videoRowId;
+      isDraggingAdminVideo = true;
+      row.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', draggedVideoId);
+      }
+    });
+
+    adminListEl?.addEventListener('dragover', (e) => {
+      if (!draggedVideoId) return;
+      const row = e.target.closest('.admin-video-row');
+      if (!row) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      adminListEl.querySelectorAll('.admin-video-row.is-drag-over').forEach((el) => {
+        if (el !== row) el.classList.remove('is-drag-over');
+      });
+      if (row.dataset.videoRowId !== draggedVideoId) {
+        row.classList.add('is-drag-over');
+      }
+    });
+
+    adminListEl?.addEventListener('dragleave', (e) => {
+      const row = e.target.closest('.admin-video-row');
+      if (row && !row.contains(e.relatedTarget)) {
+        row.classList.remove('is-drag-over');
+      }
+    });
+
+    adminListEl?.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const targetRow = e.target.closest('.admin-video-row');
+      const fromId = draggedVideoId || e.dataTransfer?.getData('text/plain') || '';
+      adminListEl.querySelectorAll('.is-dragging, .is-drag-over').forEach((el) => {
+        el.classList.remove('is-dragging', 'is-drag-over');
+      });
+      draggedVideoId = null;
+      isDraggingAdminVideo = false;
+
+      if (!targetRow || !fromId) return;
+      const toId = targetRow.dataset.videoRowId;
+      if (!toId || fromId === toId) return;
+
+      const ids = getMediaList(adminState).map((v) => String(v.id));
+      const fromIdx = ids.indexOf(fromId);
+      const toIdx = ids.indexOf(toId);
+      if (fromIdx === -1 || toIdx === -1) return;
+
+      const [moved] = ids.splice(fromIdx, 1);
+      ids.splice(toIdx, 0, moved);
+      await saveReorderedIds(ids);
+    });
+
+    adminListEl?.addEventListener('dragend', () => {
+      adminListEl.querySelectorAll('.is-dragging, .is-drag-over').forEach((el) => {
+        el.classList.remove('is-dragging', 'is-drag-over');
+      });
+      draggedVideoId = null;
+      isDraggingAdminVideo = false;
     });
 
     // Modal Edit Video
@@ -1654,6 +1816,7 @@
       btn.disabled = true;
       btn.textContent = 'Menyimpan...';
       try {
+        lastAdminVideoSig = '';
         await adminMutate('edit_video', { id, label, title, team, description, driveUrl });
         closeVideoEditModal();
         showToast('Detail video berhasil diperbarui!');
@@ -1695,6 +1858,7 @@
         const old = existingById.get(v.id) || (v.title ? existingByTitle.get(v.title.toLowerCase()) : null);
         return { ...v, votes: old ? Number(old.votes || 0) : 0 };
       });
+      lastAdminVideoSig = '';
       adminMutate('set_videos', { videos: merged, preserveVotes: true })
         .then(() => alert(`Daftar ${merged.length} video berhasil disimpan (suara lama tetap terjaga).`))
         .catch((e) => alert(e.message));
@@ -1709,6 +1873,7 @@
       }
       const typed = prompt(`Daftar video lama & skor akan di-AUTO-BACKUP dulu, lalu diganti ${parsed.length} video baru (skor 0, status DITUTUP).\n\nKetik GANTI untuk lanjut:`);
       if (typed !== 'GANTI') return;
+      lastAdminVideoSig = '';
       adminMutate('set_videos', { videos: parsed, preserveVotes: false })
         .then(() => {
           window.BackupAdmin?.loadList().catch(() => {});
@@ -1771,6 +1936,8 @@
       getPin: () => adminPin,
       getCurrentState: () => adminState,
       onStateChanged: () => {
+        lastVoteGridRenderKey = '';
+        lastAdminVideoSig = '';
         fetchPublicState().catch(() => {});
         fetchAdminState().catch(() => {});
       },
@@ -1797,7 +1964,7 @@
     setInterval(() => {
       if (document.hidden) return;
       fetchPublicState().catch(() => {});
-      if (adminPin && activeTab === 'admin') {
+      if (adminPin && activeTab === 'admin' && !isDraggingAdminVideo) {
         fetchAdminState().catch(() => {});
       }
     }, POLL_INTERVAL_MS);
