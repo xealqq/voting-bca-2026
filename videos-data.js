@@ -48,7 +48,7 @@
 
   function isDirectVideoUrl(input) {
     const raw = String(input || '').trim();
-    return isSafeHttpUrl(raw) && /\.(mp4|webm|ogg)(\?|#|$)/i.test(raw);
+    return isSafeHttpUrl(raw) && /\.(mp4|webm|ogg|mov|m4v)(\?|#|$)/i.test(raw);
   }
 
   function isValidDriveId(id) {
@@ -68,6 +68,12 @@
     return isSafeHttpUrl(fallbackUrl) ? String(fallbackUrl).trim() : '';
   }
 
+  function toDriveThumbnailUrl(driveId) {
+    return isValidDriveId(driveId)
+      ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w800`
+      : '';
+  }
+
   function getVideoEmbedInfo(rawUrl = '', driveIdHint = '') {
     const url = String(rawUrl || '').trim();
     const ytId = extractYouTubeId(url);
@@ -76,6 +82,7 @@
         type: 'youtube',
         embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?rel=0`,
         externalUrl: isSafeHttpUrl(url) ? url : `https://youtu.be/${ytId}`,
+        thumbnailUrl: `https://i.ytimg.com/vi/${encodeURIComponent(ytId)}/hqdefault.jpg`,
         buttonLabel: 'Buka YouTube',
       };
     }
@@ -85,6 +92,7 @@
         type: 'mp4',
         embedUrl: url,
         externalUrl: url,
+        thumbnailUrl: '',
         buttonLabel: 'Buka Video',
       };
     }
@@ -95,6 +103,7 @@
         type: 'drive',
         embedUrl: toDrivePreviewUrl(driveId),
         externalUrl: toDriveViewUrl(driveId, url),
+        thumbnailUrl: toDriveThumbnailUrl(driveId),
         buttonLabel: 'Buka Drive',
       };
     }
@@ -104,6 +113,7 @@
         type: 'external',
         embedUrl: '',
         externalUrl: url,
+        thumbnailUrl: '',
         buttonLabel: 'Buka Link',
       };
     }
@@ -112,6 +122,7 @@
       type: 'none',
       embedUrl: '',
       externalUrl: '',
+      thumbnailUrl: '',
       buttonLabel: '',
     };
   }
@@ -175,6 +186,7 @@
     isSafeHttpUrl,
     toDrivePreviewUrl,
     toDriveViewUrl,
+    toDriveThumbnailUrl,
     getVideoEmbedInfo,
     parseVideoBulkText,
     formatVideosToBulkText,
