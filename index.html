@@ -2,339 +2,380 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>BCA Serang Year-End Celebration 2026 — Live Video Voting</title>
-  <link rel="stylesheet" href="style.css?v=18" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Live Voting 2026 — BCA KCU Serang | Retro Vibes, Future Strides</title>
+  <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <div class="retro-bg"></div>
-  <canvas id="confetti-canvas"></canvas>
+  <div class="retro-bg" aria-hidden="true"></div>
 
-  <div class="top-marquee-bar" aria-label="Event Ticker">
-    <div class="top-marquee-track">
-      <div class="top-marquee-group">
-        <span class="marquee-badge">GRUP BCA</span>
-        <span class="marquee-sep">✦</span>
-        <strong class="marquee-branch">KCU SERANG</strong>
-        <span class="marquee-sep">✦</span>
-        <span>Year-End Celebration 2026</span>
-        <span class="marquee-sep">✦</span>
-        <span class="marquee-tagline">Retro Vibes, Future Strides ~ Video Contest</span>
-        <span class="marquee-sep">✦</span>
+  <!-- Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-block">
+        <div class="brand-badge">BCA KCU SERANG • YEAR-END 2026</div>
+        <h1 class="brand-title">Retro Vibes, Future Strides</h1>
+        <p class="brand-sub" id="sessionBadge">Memuat sesi voting...</p>
       </div>
-      <div class="top-marquee-group" aria-hidden="true">
-        <span class="marquee-badge">GRUP BCA</span>
-        <span class="marquee-sep">✦</span>
-        <strong class="marquee-branch">KCU SERANG</strong>
-        <span class="marquee-sep">✦</span>
-        <span>Year-End Celebration 2026</span>
-        <span class="marquee-sep">✦</span>
-        <span class="marquee-tagline">Retro Vibes, Future Strides ~ Video Contest</span>
-        <span class="marquee-sep">✦</span>
-      </div>
-      <div class="top-marquee-group" aria-hidden="true">
-        <span class="marquee-badge">GRUP BCA</span>
-        <span class="marquee-sep">✦</span>
-        <strong class="marquee-branch">KCU SERANG</strong>
-        <span class="marquee-sep">✦</span>
-        <span>Year-End Celebration 2026</span>
-        <span class="marquee-sep">✦</span>
-        <span class="marquee-tagline">Retro Vibes, Future Strides ~ Video Contest</span>
-        <span class="marquee-sep">✦</span>
+      <div class="header-actions">
+        <span class="status-pill status-closed" id="statusBadge">DITUTUP</span>
+        <span class="stat-pill" id="totalVotesBadge">0 Suara</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnOpenQr">QR Scan</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnProjector">Proyektor</button>
       </div>
     </div>
-  </div>
+  </header>
 
-  <div class="app-wrapper">
-    <header class="topbar topbar-compact">
-      <div class="bca-logo-badge" id="secret-logo-trigger" title="BCA KCU Serang">
-        <svg height="28" viewBox="0 0 256 76" xmlns="http://www.w3.org/2000/svg">
-          <path d="M38 6 C56 6, 69 9, 71 24 C73 37, 73 41, 71 53 C69 66, 56 69, 38 69 C20 69, 7 66, 5 53 C3 41, 3 37, 5 24 C7 9, 20 6, 38 6 Z" fill="none" stroke="#005BAA" stroke-width="3.5"/>
-          <path d="M38 13 C43.5 13, 47.5 17.2, 47.5 22.5 C47.5 28.2, 41 35, 39.2 44.5 L36.8 44.5 C35 35, 28.5 28.2, 28.5 22.5 C28.5 17.2, 32.5 13, 38 13 Z" fill="#005BAA"/>
-          <path d="M21.5 23.5 C26.8 23.5, 32 29.2, 34.8 44.5 L32.2 44.5 C28.2 38, 19.5 36, 16.8 30.8 C14.8 27.2, 17.2 23.5, 21.5 23.5 Z" fill="#005BAA"/>
-          <path d="M54.5 23.5 C49.2 23.5, 44 29.2, 41.2 44.5 L43.8 44.5 C47.8 38, 56.5 36, 59.2 30.8 C61.2 27.2, 58.8 23.5, 54.5 23.5 Z" fill="#005BAA"/>
-          <path d="M15 36 C20.8 36, 27.5 39.2, 30.8 44.5 L22.5 44.5 C17.2 44.5, 13.5 41.8, 13.5 38.5 C13.5 37, 14 36, 15 36 Z" fill="#005BAA"/>
-          <path d="M61 36 C55.2 36, 48.5 39.2, 45.2 44.5 L53.5 44.5 C58.8 44.5, 62.5 41.8, 62.5 38.5 C62.5 37, 62 36, 61 36 Z" fill="#005BAA"/>
-          <text x="38" y="60" text-anchor="middle" fill="#005BAA" font-family="Arial, sans-serif" font-weight="800" font-size="9.5">GRUP BCA</text>
-          <text x="82" y="59" fill="#005BAA" font-family="'Arial Black', Impact, sans-serif" font-weight="900" font-style="italic" font-size="58" letter-spacing="-1.5">BCA</text>
-        </svg>
+  <!-- Navigasi Utama -->
+  <nav class="nav-bar" aria-label="Menu Utama">
+    <div class="container nav-inner">
+      <button type="button" class="tab-btn active" data-tab="vote">Bilik Voting</button>
+      <button type="button" class="tab-btn" data-tab="quickcount">Quick Count</button>
+      <button type="button" class="tab-btn" data-tab="winners">Pemenang</button>
+      <button type="button" class="tab-btn" data-tab="admin">Admin Panitia</button>
+    </div>
+  </nav>
+
+  <main class="container main-content">
+    <!-- TAB 1: BILIK VOTING (1 Hak Suara — Karyawan & CEO Sama) -->
+    <section id="tab-vote" class="tab-panel active">
+      <div class="info-banner">
+        <strong>Aturan Voting:</strong> Setiap peserta (karyawan maupun CEO) memiliki <strong>1 hak suara setara</strong> di setiap sesi. Isi Nama &amp; Unit dengan benar lalu pilih 1 video terbaik.
       </div>
 
-      <div class="live-traffic-box">
-        <span class="pulse-dot"></span>
-        <span id="live-traffic-text">LIVE TRAFFIC: 1 ONLINE</span>
+      <div id="voterClosedNotice" class="card notice-card" hidden>
+        <h2>Voting Sedang Ditutup</h2>
+        <p>Tunggu arahan MC / Panitia untuk membuka sesi voting. Halaman ini otomatis diperbarui.</p>
       </div>
 
-      <nav class="nav-pills">
-        <button type="button" class="nav-btn active" id="nav-vote" onclick="switchView('vote')">🗳️ Bilik Voting</button>
-        <button type="button" class="nav-btn" id="nav-qc" onclick="switchView('qc')">📊 Live Quick Count</button>
-        <button type="button" class="nav-btn" id="nav-admin" style="display: none;" onclick="switchView('admin')">🔐 Admin</button>
-      </nav>
-    </header>
+      <div id="voterCountdownNotice" class="card notice-card accent-border" hidden>
+        <h2>Voting Segera Dibuka!</h2>
+        <p>Bersiaplah — animasi hitung mundur akan segera berjalan.</p>
+      </div>
 
-    <section id="view-vote">
-      <div class="hero-banner">
-        <div>
-          <h2>🎬 Vote Video Kreatif Terbaik 2026!</h2>
-          <p id="hero-mode-desc">Sesi Voting (VIP) — Pilih video terbaik pilihan Anda.</p>
+      <div id="alreadyVotedCard" class="card success-card" hidden>
+        <h2>Terima Kasih, Suara Kamu Sudah Tercatat!</h2>
+        <p id="alreadyVotedInfo">Hak suara kamu pada sesi ini sudah masuk ke server.</p>
+        <p class="muted-text">Jika nanti sesi baru (mis. Best Video 17 Video) dibuka, perangkat ini otomatis bisa memilih lagi setelah memuat ulang halaman.</p>
+      </div>
+
+      <div id="voterForm" class="card voter-identity-card">
+        <h2 class="section-heading">1. Data Pemilih</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label for="voterName">Nama Lengkap <span class="req">*</span></label>
+            <input type="text" id="voterName" maxlength="60" placeholder="Masukkan nama lengkap" autocomplete="name" />
+          </div>
+          <div class="field">
+            <label for="voterUnit">Unit / Bagian / Jabatan <span class="req">*</span></label>
+            <input type="text" id="voterUnit" maxlength="50" placeholder="Contoh: CSO, Teller, KCP Cilegon" />
+          </div>
         </div>
-        <button type="button" class="btn-shimmer btn-gold" onclick="openQrModal()">📱 Tampilkan QR Code</button>
       </div>
 
-      <div class="voter-bar" id="voter-bar-container">
-        <div class="field-group">
-          <label for="voter-name">Nama Lengkap Pemilih</label>
-          <input type="text" id="voter-name" class="retro-input" placeholder="Ketik nama lengkap..." oninput="saveVoterProfile()" />
-        </div>
-        <div class="field-group" id="voter-unit-group">
-          <label for="voter-unit">Divisi / Unit Kerja</label>
-          <input type="text" id="voter-unit" class="retro-input" placeholder="Contoh: CSO / Teller / Kredit" oninput="saveVoterProfile()" />
-        </div>
-        <div class="vote-status-badge locked" id="voter-status-badge">⚠️ Isi Nama Terlebih Dahulu</div>
+      <div class="vote-toolbar">
+        <h2 class="section-heading">2. Pilih 1 Video Favoritmu</h2>
+        <input type="search" id="searchVideoInput" class="search-input" placeholder="Cari judul video atau unit..." />
       </div>
 
-      <div class="video-grid" id="video-grid"></div>
+      <div id="videoGrid" class="video-grid">
+        <div class="card empty-state">Memuat daftar video...</div>
+      </div>
+
+      <div id="submitDock" class="submit-dock">
+        <div class="submit-dock-inner container">
+          <div class="selected-info" id="selectedVideoBanner">Belum ada video dipilih</div>
+          <button type="button" class="btn btn-primary" id="btnSubmitVote" disabled>Kirim Suara</button>
+        </div>
+      </div>
     </section>
 
-    <section id="view-qc" style="display: none;">
-      <div class="qc-header-panel">
-        <div class="odometer-box">
-          <div>
-            <div class="odometer-caption">Total Suara Masuk</div>
-            <div class="odometer-number" id="qc-total-votes">0</div>
-          </div>
-          <div class="odometer-divider"></div>
-          <div>
-            <div class="sync-status-main" id="qc-sync-label">Menghubungkan Server...</div>
-            <div class="sync-status-sub">Auto-refresh setiap 2.5 detik</div>
-          </div>
-        </div>
-
-        <div class="qc-controls">
-          <button type="button" class="btn-shimmer btn-gold" onclick="openQrModal()">📱 QR Scan Layar</button>
-          <button type="button" class="btn-shimmer btn-primary" onclick="toggleFullscreen()">⛶ Fullscreen Proyektor</button>
-          <button type="button" class="btn-shimmer btn-cyan" id="btn-open-vote-countdown" style="display: none;" onclick="startVotingOpenCountdown()">🎬 Buka Vote</button>
-          <button type="button" class="btn-shimmer btn-ghost" id="btn-sim-vote" style="display: none;" onclick="handleSimulateVote()">⚡ Simulasi Vote</button>
-          <button type="button" class="btn-shimmer btn-red" id="btn-reveal-winner" style="display: none;" onclick="startWinnerReveal()">🚀 Reveal Juara 1–3</button>
-          <button type="button" class="btn-shimmer btn-gold" id="btn-reveal-best" style="display: none;" onclick="startBestVideoReveal()">👑 Reveal Best Video</button>
+    <!-- TAB 2: QUICK COUNT -->
+    <section id="tab-quickcount" class="tab-panel">
+      <div class="card" id="qcHiddenNotice" hidden>
+        <div class="empty-state">
+          <h2>Quick Count Disembunyikan Sementara</h2>
+          <p>Hasil perolehan suara akan ditampilkan panitia saat waktunya pengumuman.</p>
         </div>
       </div>
 
-      <div class="leaderboard-list" id="leaderboard-list"></div>
+      <div id="qcContent">
+        <div class="panel-header">
+          <div>
+            <h2 class="section-heading" id="qcSessionLabel">Live Quick Count</h2>
+            <p class="muted-text">Diperbarui otomatis setiap beberapa detik.</p>
+          </div>
+          <div class="panel-header-actions">
+            <span class="big-counter" id="qcTotalVotes">0 Suara</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnExitProjector" hidden>Keluar Proyektor</button>
+          </div>
+        </div>
+        <div id="qcList" class="qc-list">
+          <div class="card empty-state">Menunggu data...</div>
+        </div>
+      </div>
     </section>
 
-    <section id="view-admin" style="display: none;">
-      <div class="admin-card admin-login-card" id="admin-login-box">
-        <h3 class="centered-title">🔐 Akses Khusus Panitia</h3>
-        <p class="admin-desc">Masukkan PIN Rahasia Panitia yang diatur di server Vercel.</p>
-        <input type="password" id="admin-pin-input" class="retro-input pin-field" placeholder="Masukkan PIN Admin" onkeydown="if(event.key==='Enter') verifyAdminPin()" />
-        <button type="button" class="btn-shimmer btn-red full-width" id="btn-admin-login" onclick="verifyAdminPin()">Buka Dashboard Admin</button>
-        <div id="admin-login-error" class="admin-login-err" style="display: none;"></div>
+    <!-- TAB 3: PEMENANG / PODIUM REVEAL -->
+    <section id="tab-winners" class="tab-panel">
+      <div class="card" id="winnersHiddenNotice" hidden>
+        <div class="empty-state">
+          <h2>Pengumuman Pemenang Belum Dibuka</h2>
+          <p>Tunggu aba-aba MC — podium pemenang akan muncul secara dramatis di sini!</p>
+        </div>
       </div>
 
-      <div id="admin-dashboard" style="display: none;">
-        <div id="admin-server-alert" class="admin-error-banner" style="display: none;"></div>
-
-        <div class="admin-card access-control-card">
-          <div class="audit-header-row">
-            <div>
-              <h3>🎛️ Kontrol Sesi &amp; Tampilan Video</h3>
-              <p class="admin-help-text audit-sub-note">Atur status voting, saklar tutup akses view, sesi pemilih, serta Babak Final Top 5.</p>
-            </div>
-            <span class="access-live-badge" id="admin-active-mode-badge">MEMUAT STATUS...</span>
+      <div id="winnersContent">
+        <div class="panel-header">
+          <div>
+            <h2 class="section-heading" id="winnersSessionLabel">Podium Pemenang</h2>
+            <p class="muted-text">Urutan dihitung langsung dari data server Supabase.</p>
           </div>
-
-          <div class="hardware-switch-row" id="switch-row-voting" onclick="handleToggleVoting()">
-            <div>
-              <strong id="switch-voting-title">🟢 Status Voting: SEDANG DIBUKA</strong>
-              <div id="switch-voting-desc" class="switch-subtext">Klik saklar di kanan untuk MENUTUP seluruh bilik voting peserta.</div>
-            </div>
-            <button type="button" class="rocker-switch is-on" id="btn-toggle-voting-main" aria-label="Saklar Buka Tutup Voting">
-              <span>BUKA</span>
-              <span class="rocker-knob"></span>
-              <span>TUTUP</span>
-            </button>
-          </div>
-
-          <div class="flex-row-wrap" style="margin-bottom: 16px;">
-            <button type="button" class="btn-shimmer btn-red" id="btn-toggle-view-access" onclick="handleToggleViewAccess()">🚫 Tutup Akses View: NONAKTIF (Klik Aktifkan)</button>
-            <button type="button" class="btn-shimmer btn-ghost" id="btn-toggle-hide-videos" onclick="handleToggleVideosHidden()">🙈 Hide Semua Video (Sebelum Mulai)</button>
-          </div>
-
-          <div class="session-label-caption">PILIH SESI PEMILIH YANG SEDANG AKTIF:</div>
-          <div class="mode-selector-grid two-modes">
-            <button type="button" class="mode-option-btn" id="btn-mode-vip" onclick="handleSetVoterMode('VIP_NO_UNIT')">
-              <div class="mode-header-line">
-                <span class="mode-icon">👔</span>
-                <span class="mode-switch-pill" id="pill-mode-vip">OFF</span>
-              </div>
-              <strong>Sesi Voting (VIP)</strong>
-              <small>Hak suara 3x — wajib isi Nama Lengkap</small>
-            </button>
-
-            <button type="button" class="mode-option-btn" id="btn-mode-participant" onclick="handleSetVoterMode('PARTICIPANT_WITH_UNIT')">
-              <div class="mode-header-line">
-                <span class="mode-icon">👥</span>
-                <span class="mode-switch-pill" id="pill-mode-participant">OFF</span>
-              </div>
-              <strong>Sesi Partisipan / Karyawan</strong>
-              <small>Hak suara 1x — wajib isi Nama &amp; Divisi / Unit Kerja</small>
-            </button>
-          </div>
-
-          <div class="flex-row-wrap" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid #2e3340;">
-            <button type="button" class="btn-shimmer btn-red" onclick="handleStartTop5Final()">🔥 Mulai Babak Final Top 5 (Adu Otomatis)</button>
-            <button type="button" class="btn-shimmer btn-ghost" onclick="handleRestoreBackup()">↩️ Kembalikan Data Babak Awal</button>
-          </div>
-
-          <div class="flex-row-wrap" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid #2e3340;">
-            <select id="tie-cand-a" class="retro-input" style="max-width: 240px;"></select>
-            <select id="tie-cand-b" class="retro-input" style="max-width: 240px;"></select>
-            <button type="button" class="btn-shimmer btn-gold" onclick="handleActivateTieRevote()">⚖️ Vote Ulang Video Draw</button>
-            <button type="button" class="btn-shimmer btn-ghost" onclick="handleClearTieRevote()">Matikan Mode Draw</button>
-            <span id="tie-revote-status" class="conn-status-text" style="margin-top: 0;">Mode Draw Nonaktif</span>
+          <div class="panel-header-actions" id="winnersRevealControls">
+            <button type="button" class="btn btn-primary btn-sm" id="btnRevealNext">Buka Peringkat Berikutnya</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnRevealAll">Tampilkan Semua</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnResetReveal">Sembunyikan Ulang</button>
           </div>
         </div>
 
-        <div class="admin-two-col">
-          <div class="admin-card">
-            <h3>☁️ Status Keamanan Server</h3>
-            <p class="admin-help-text">Database dan PIN terkunci aman di <strong>Vercel Environment Variables</strong>.</p>
-            <div class="flex-row-wrap">
-              <button type="button" class="btn-shimmer btn-gold" onclick="handleConnectFirebase()">🔄 Sinkronkan Server</button>
-              <button type="button" class="btn-shimmer btn-ghost" onclick="lockAdminSession()">🔒 Kunci Sesi Admin</button>
-            </div>
-            <div id="firebase-conn-status" class="conn-status-text"></div>
-          </div>
+        <div id="podiumContainer" class="podium-grid"></div>
 
-          <div class="admin-card">
-            <h3>📊 Rekap &amp; Pembersihan Data</h3>
-            <p class="admin-help-text">Unduh laporan peringkat atau bersihkan seluruh data uji coba sebelum acara dimulai.</p>
-            <div class="flex-row-wrap">
-              <button type="button" class="btn-shimmer btn-ghost" onclick="exportCsv()">📥 Rekap Peringkat (CSV)</button>
-              <button type="button" class="btn-shimmer btn-red" onclick="handleResetVotes()">🗑️ Reset Semua Suara ke 0</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="admin-card">
-          <h3>🎬 Tambah &amp; Edit Video Peserta</h3>
-          <div class="admin-grid-form">
-            <div class="field-group">
-              <label for="new-vid-title">Judul Karya Video</label>
-              <input type="text" id="new-vid-title" class="retro-input" placeholder="Misal: Back to 80s Serang" />
-            </div>
-            <div class="field-group">
-              <label for="new-vid-team">Deskripsi / Nama Tim (Opsional)</label>
-              <input type="text" id="new-vid-team" class="retro-input" placeholder="Opsional" />
-            </div>
-            <div class="field-group">
-              <label for="new-vid-url">Link Video (Wajib)</label>
-              <input type="text" id="new-vid-url" class="retro-input" placeholder="https://drive.google.com/file/d/... (wajib)" required />
-            </div>
-            <button type="button" class="btn-shimmer btn-red" onclick="handleAddCandidate()">+ Tambah Video</button>
-          </div>
-          <div id="admin-candidate-list" class="candidate-list-box"></div>
-        </div>
-
-        <div class="admin-card" id="bca-audit-card">
-          <div class="audit-header-row">
-            <div>
-              <h3>🕵️ Audit Log Pemilih (Khusus Panitia) <span class="audit-new-tag">LIVE</span></h3>
-              <p class="admin-help-text audit-sub-note">Pantau traffic pemilih asli secara real-time (auto-refresh tiap 2,5 detik).</p>
-            </div>
-            <span class="audit-total-pill" id="audit-voter-count">Menampilkan 0 dari 0 Suara</span>
-          </div>
-
-          <div id="audit-legacy-note" class="audit-legacy-banner" style="display: none;"></div>
-
-          <div class="audit-toolbar">
-            <input type="text" id="audit-search-input" class="retro-input" placeholder="🔍 Cari nama pemilih, unit, perangkat, IP, atau ID..." />
-            <select id="audit-filter-candidate" class="retro-input">
-              <option value="ALL">Semua Video Kandidat</option>
-            </select>
-            <button type="button" class="btn-shimmer btn-gold" id="audit-btn-sim" onclick="handleSimulateVote()">⚡ Tes Simulasi</button>
-            <button type="button" class="btn-shimmer btn-ghost" id="audit-btn-refresh">🔄 Refresh</button>
-            <button type="button" class="btn-shimmer btn-cyan" id="audit-btn-export">📥 Export CSV</button>
-          </div>
-
-          <div class="audit-table-wrap">
-            <table class="audit-table">
+        <div class="card" style="margin-top: 20px;">
+          <h3 class="sub-heading">Klasemen Lengkap</h3>
+          <div class="table-scroll">
+            <table class="data-table">
               <thead>
                 <tr>
-                  <th>No</th>
-                  <th>Waktu Vote</th>
-                  <th>Nama Lengkap Pemilih</th>
-                  <th>Divisi / Unit</th>
-                  <th>Video yang Dipilih</th>
-                  <th>Perangkat / OS</th>
-                  <th>ID Perangkat</th>
-                  <th>IP Address</th>
-                  <th>Aksi</th>
+                  <th>Rank</th>
+                  <th>Video</th>
+                  <th>Tim / Unit</th>
+                  <th class="text-right">Suara</th>
+                  <th class="text-right">%</th>
                 </tr>
               </thead>
-              <tbody id="audit-table-body">
-                <tr><td colspan="9" class="audit-empty-cell">Belum ada data suara masuk dari peserta.</td></tr>
-              </tbody>
+              <tbody id="winnersRankingBody"></tbody>
             </table>
           </div>
         </div>
       </div>
     </section>
 
-    <footer class="footer-credit">
-      BCA KCU Serang • Year-End Celebration 2026 • Built by <strong>Faizal</strong>
-    </footer>
+    <!-- TAB 4: ADMIN PANITIA -->
+    <section id="tab-admin" class="tab-panel">
+      <div id="adminLoginBox" class="card login-card">
+        <h2 class="section-heading">Login Panel Admin</h2>
+        <p class="muted-text">Masukkan PIN Admin yang dikonfigurasi di Environment Variable Vercel (<code>ADMIN_PIN</code>).</p>
+        <div class="form-inline">
+          <input type="password" id="adminPinInput" placeholder="Masukkan PIN Admin" autocomplete="current-password" />
+          <button type="button" class="btn btn-primary" id="btnAdminLogin">Masuk Admin</button>
+        </div>
+        <p class="error-text" id="adminLoginMsg"></p>
+      </div>
+
+      <div id="adminDashboard" hidden>
+        <!-- Kontrol Utama -->
+        <div class="card">
+          <div class="panel-header">
+            <div>
+              <h2 class="section-heading">Kontrol Sesi &amp; Tampilan</h2>
+              <p class="muted-text" id="adminStatusSummary">Memuat status...</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnAdminLogout">Keluar Admin</button>
+          </div>
+
+          <div class="btn-group">
+            <button type="button" class="btn btn-primary" id="btnToggleOpen">Buka / Tutup Voting</button>
+            <button type="button" class="btn btn-accent" id="btnCountdown5">Countdown 5s &amp; Buka</button>
+            <button type="button" class="btn btn-accent" id="btnCountdown10">Countdown 10s &amp; Buka</button>
+            <button type="button" class="btn btn-ghost" id="btnToggleQc">Tampilkan / Sembunyikan Quick Count</button>
+            <button type="button" class="btn btn-ghost" id="btnToggleWinners">Tampilkan / Sembunyikan Pemenang</button>
+            <button type="button" class="btn btn-danger" id="btnResetVotesOnly">Reset Suara Sesi Ini (Auto-Backup)</button>
+          </div>
+
+          <div class="form-grid" style="margin-top: 16px;">
+            <div class="field">
+              <label for="adminSessionKeyInput">Kode Sesi Aktif</label>
+              <input type="text" id="adminSessionKeyInput" placeholder="final_top5_2026" />
+            </div>
+            <div class="field">
+              <label for="adminSessionLabelInput">Nama Tampilan Sesi Aktif</label>
+              <input type="text" id="adminSessionLabelInput" placeholder="Sesi 2 — Final Top 5 (Juara 1, 2, 3)" />
+            </div>
+          </div>
+          <div style="margin-top: 10px;">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnSaveSessionInfo">Simpan Identitas Sesi</button>
+          </div>
+        </div>
+
+        <!-- Backup & Callback Permanen -->
+        <div class="card" style="margin-top: 18px;">
+          <div class="panel-header">
+            <div>
+              <h2 class="section-heading">Riwayat Backup &amp; Callback Sesi</h2>
+              <p class="muted-text">Setiap sesi disimpan terpisah di tabel permanen <code>voting_backups</code> (anti-timpa). Gunakan tombol <strong>Lihat / CSV / JSON</strong> untuk bukti keadilan tanpa mengganggu voting live.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshBackups">Muat Ulang Arsip</button>
+          </div>
+
+          <div class="bk-box">
+            <h3 class="sub-heading">A. Backup Manual Sesi Aktif Sekarang</h3>
+            <div class="form-grid">
+              <div class="field">
+                <label for="backupKeyInput">Kode Arsip Unik</label>
+                <input type="text" id="backupKeyInput" placeholder="contoh: best_video_2026" />
+              </div>
+              <div class="field">
+                <label for="backupLabelInput">Label Arsip</label>
+                <input type="text" id="backupLabelInput" placeholder="contoh: Sesi 3 — Best Video (17 Video)" />
+              </div>
+            </div>
+            <div style="margin-top: 10px;">
+              <button type="button" class="btn btn-primary btn-sm" id="btnArchiveCurrent">Backup Sesi Sekarang</button>
+            </div>
+          </div>
+
+          <div class="bk-box">
+            <h3 class="sub-heading">B. Pindah Sesi Otomatis (Backup Dulu → Muat Kandidat dari Arsip)</h3>
+            <div class="field">
+              <label for="backupSourceSelect">Pilih Sumber Daftar Video (biasanya <code>backup_preliminary_2026</code> / 17 Video):</label>
+              <select id="backupSourceSelect">
+                <option value="">-- Muat ulang daftar arsip --</option>
+              </select>
+            </div>
+            <div class="btn-group" style="margin-top: 10px;">
+              <button type="button" class="btn btn-ghost btn-sm" id="btnLoadTop5FromArchive">
+                Ambil Top 5 dari Arsip → Sesi Final Top 5
+              </button>
+              <button type="button" class="btn btn-accent btn-sm" id="btnSwitchBestVideo">
+                Backup Sesi Aktif → Muat Semua Video (17 Video Best Video)
+              </button>
+            </div>
+          </div>
+
+          <div class="table-scroll" style="margin-top: 14px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Sesi / Kode</th>
+                  <th>Video</th>
+                  <th>Suara</th>
+                  <th>Waktu Arsip (WIB)</th>
+                  <th>Aksi Callback</th>
+                </tr>
+              </thead>
+              <tbody id="backupListBody">
+                <tr><td colspan="5" class="text-center muted-text">Klik Masuk Admin untuk memuat daftar backup.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Kelola Daftar Video -->
+        <div class="card" style="margin-top: 18px;">
+          <div class="panel-header">
+            <div>
+              <h2 class="section-heading">Kelola Daftar Video (<span id="adminVideoCount">0</span> video)</h2>
+              <p class="muted-text">Format 1 video per baris: <code>Judul Video | Link Google Drive atau ID | Nama Tim/Unit</code></p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnLoadCurrentVideosToBox">Ambil Daftar Aktif ke Kotak</button>
+          </div>
+
+          <textarea id="adminVideosBulkInput" class="bulk-textarea" rows="8" placeholder="Video Tim 1 | https://drive.google.com/file/d/FILE_ID/view | KCU Serang&#10;Video Tim 2 | https://drive.google.com/file/d/FILE_ID/view | KCP Cilegon"></textarea>
+
+          <div class="btn-group" style="margin-top: 10px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnSaveVideos">Simpan Daftar Video (Pertahankan Suara)</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btnSaveVideosReset">Simpan &amp; Reset Suara ke 0 (Auto-Backup)</button>
+          </div>
+        </div>
+
+        <!-- Audit Log Live -->
+        <div class="card" style="margin-top: 18px;">
+          <div class="panel-header">
+            <div>
+              <h2 class="section-heading">Audit Log Pemilih (Live Sesi Aktif)</h2>
+              <p class="muted-text">Daftar lengkap suara yang masuk pada sesi aktif saat ini.</p>
+            </div>
+            <div class="panel-header-actions">
+              <input type="search" id="auditSearchInput" class="search-input" placeholder="Cari nama / unit / video..." />
+              <button type="button" class="btn btn-ghost btn-sm" id="btnExportLiveCsv">Export CSV Live</button>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Nama</th>
+                  <th>Unit</th>
+                  <th>Pilihan Video</th>
+                  <th>Waktu (WIB)</th>
+                  <th>Device ID</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="liveAuditBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <span>BCA KCU Serang — Year-End Celebration 2026</span>
+      <span class="dot">•</span>
+      <span>By Faizal 80669182</span>
+    </div>
+  </footer>
+
+  <!-- Overlay Countdown Reveal Sebelum Voting Dibuka -->
+  <div id="countdownOverlay" class="countdown-overlay" hidden>
+    <div class="countdown-card">
+      <div class="countdown-tag">VOTING AKAN DIBUKA</div>
+      <div class="countdown-number" id="countdownNumber">5</div>
+      <div class="countdown-label" id="countdownLabel">Siapkan pilihan terbaikmu!</div>
+    </div>
   </div>
 
-  <div class="live-toast-stack" id="live-toast-stack"></div>
-
-  <div class="modal-backdrop" id="edit-candidate-modal" onclick="if(event.target===this) closeEditCandidateModal()">
-    <div class="modal-panel" style="max-width: 480px; text-align: left;">
-      <div class="retro-tag modal-tag">Khusus Admin</div>
-      <h3 class="modal-heading">✏️ Edit Video &amp; Deskripsi</h3>
-      <p class="modal-subtext">Ubah judul, deskripsi/nama tim, atau link video kandidat.</p>
-      <input type="hidden" id="edit-vid-id" />
-      <div class="field-group" style="margin-bottom: 12px;">
-        <label for="edit-vid-title">Judul Karya Video</label>
-        <input type="text" id="edit-vid-title" class="retro-input" placeholder="Judul video..." />
+  <!-- Modal QR Scan -->
+  <div id="qrModal" class="modal" hidden>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>Scan QR untuk Ikut Voting</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseQrModal">Tutup</button>
       </div>
-      <div class="field-group" style="margin-bottom: 12px;">
-        <label for="edit-vid-team">Deskripsi / Nama Tim</label>
-        <input type="text" id="edit-vid-team" class="retro-input" placeholder="Deskripsi atau nama tim..." />
-      </div>
-      <div class="field-group" style="margin-bottom: 18px;">
-        <label for="edit-vid-url">Link Video</label>
-        <input type="text" id="edit-vid-url" class="retro-input" placeholder="https://..." />
-      </div>
-      <div class="flex-row-wrap" style="justify-content: flex-end;">
-        <button type="button" class="btn-shimmer btn-ghost" onclick="closeEditCandidateModal()">Batal</button>
-        <button type="button" class="btn-shimmer btn-red" id="btn-save-edit-cand" onclick="submitEditCandidate()">💾 Simpan Perubahan</button>
+      <div class="qr-wrap">
+        <img id="qrImage" alt="QR Code Voting" width="260" height="260" />
+        <p class="muted-text" id="qrFallbackUrl" style="word-break: break-all;"></p>
+        <button type="button" class="btn btn-primary btn-sm" id="btnCopyQrUrl">Salin Link Voting</button>
       </div>
     </div>
   </div>
 
-  <div class="modal-backdrop" id="qr-modal" onclick="if(event.target===this) closeQrModal()">
-    <div class="modal-panel qr-modal-large">
-      <div class="retro-tag modal-tag">Scan Untuk Vote</div>
-      <h3 class="modal-heading">Arahkan Kamera HP Kamu!</h3>
-      <p class="qr-instruction-box">
-        ⚠️ <strong>WAJIB SEBELUM VOTE:</strong><br/>
-        • <strong>VIP:</strong> Wajib isi <strong>Nama Lengkap</strong> (Hak suara 3x)<br/>
-        • <strong>Partisipan / Karyawan:</strong> Wajib isi <strong>Nama Lengkap &amp; Divisi / Unit Kerja</strong> (Hak suara 1x)
-      </p>
-      <div class="qr-white-box"><div id="qr-code-container"></div></div>
-      <div id="qr-url-text" class="qr-url-caption"></div>
-      <button type="button" class="btn-shimmer btn-red full-width" onclick="closeQrModal()">Tutup Layar QR</button>
+  <!-- Modal Callback Read-Only Backup -->
+  <div id="backupPreviewModal" class="modal" hidden>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="backupPreviewTitle">Callback Arsip</h3>
+          <small class="muted-text" id="backupPreviewMeta"></small>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseBackupModal">Tutup</button>
+      </div>
+      <div style="margin: 12px 0;">
+        <input type="search" id="backupPreviewFilter" class="search-input" style="width: 100%;" placeholder="Filter audit log arsip (nama / unit / pilihan video)..." />
+      </div>
+      <div id="backupPreviewBody"></div>
     </div>
   </div>
 
-  <div class="modal-backdrop" id="reveal-modal">
-    <div class="modal-panel reveal-panel-wide"><div id="reveal-stage"></div></div>
-  </div>
+  <!-- Notifikasi Live Toast (Hanya muncul untuk suara BARU setelah halaman dimuat) -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="backend.js?v=18"></script>
-  <script src="app.js?v=18"></script>
-  <script src="audit.js?v=18"></script>
+  <script src="./videos-data.js"></script>
+  <script src="./backups-admin.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
