@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Live Voting 2026 — BCA KCU Serang | Retro Vibes, Future Strides</title>
   <link rel="stylesheet" href="./audit-panel.css?v=20261221" />
-  <link rel="stylesheet" href="./style.css?v=20261221" />
+  <link rel="stylesheet" href="./style.css?v=20261221b" />
 </head>
 <body>
   <div class="retro-bg" aria-hidden="true"></div>
@@ -13,10 +13,27 @@
   <!-- Header -->
   <header class="site-header">
     <div class="container header-inner">
-      <div class="brand-block">
-        <div class="brand-badge">BCA KCU SERANG • YEAR-END 2026</div>
-        <h1 class="brand-title">Retro Vibes, Future Strides</h1>
-        <p class="brand-sub" id="sessionBadge">Memuat sesi voting...</p>
+      <div class="brand-row">
+        <!-- Klik 3x logo BCA untuk masuk ke menu Admin rahasia -->
+        <div class="brand-bca-logo" id="bcaLogoSecret" role="presentation">
+          <svg viewBox="0 0 180 54" xmlns="http://www.w3.org/2000/svg" aria-label="BCA">
+            <rect x="0" y="0" width="180" height="54" rx="22" fill="#f4f8ff" />
+            <rect x="20" y="9" width="36" height="36" rx="9" fill="none" stroke="#005baa" stroke-width="2.2" />
+            <ellipse cx="38" cy="21.5" rx="2.9" ry="5.8" fill="#005baa" />
+            <ellipse cx="32.5" cy="23.5" rx="2.7" ry="5.4" transform="rotate(-36 32.5 23.5)" fill="#005baa" />
+            <ellipse cx="43.5" cy="23.5" rx="2.7" ry="5.4" transform="rotate(36 43.5 23.5)" fill="#005baa" />
+            <ellipse cx="29.2" cy="27.2" rx="2.3" ry="4.4" transform="rotate(-68 29.2 27.2)" fill="#005baa" />
+            <ellipse cx="46.8" cy="27.2" rx="2.3" ry="4.4" transform="rotate(68 46.8 27.2)" fill="#005baa" />
+            <rect x="27" y="30" width="22" height="2.4" fill="#f4f8ff" />
+            <text x="38" y="40" text-anchor="middle" font-family="Arial, sans-serif" font-size="5.6" font-weight="800" fill="#005baa" letter-spacing="0.2">GRUP BCA</text>
+            <text x="66" y="38.5" font-family="'Arial Black', Arial, sans-serif" font-size="31" font-weight="900" font-style="italic" fill="#005baa" letter-spacing="0.5">BCA</text>
+          </svg>
+        </div>
+        <div class="brand-block">
+          <div class="brand-badge">BCA KCU SERANG • YEAR-END 2026</div>
+          <h1 class="brand-title">Retro Vibes, Future Strides</h1>
+          <p class="brand-sub" id="sessionBadge">Memuat sesi voting...</p>
+        </div>
       </div>
       <div class="header-actions">
         <span class="status-pill status-closed" id="statusBadge">DITUTUP</span>
@@ -33,7 +50,8 @@
       <button type="button" class="tab-btn active" data-tab="vote">Bilik Voting</button>
       <button type="button" class="tab-btn" data-tab="quickcount">Quick Count</button>
       <button type="button" class="tab-btn" data-tab="winners">Pemenang</button>
-      <button type="button" class="tab-btn" data-tab="admin">Admin Panitia</button>
+      <!-- Disembunyikan dari pengunjung reguler; muncul hanya setelah Admin login -->
+      <button type="button" class="tab-btn" data-tab="admin" id="navAdminTabBtn" hidden>Admin Panitia</button>
     </div>
   </nav>
 
@@ -41,17 +59,19 @@
     <!-- TAB 1: BILIK VOTING -->
     <section id="tab-vote" class="tab-panel active">
       <div class="info-banner">
-        <strong>Aturan Voting:</strong> Setiap peserta (karyawan maupun CEO) memiliki <strong>1 hak suara setara</strong> di setiap sesi. Isi Nama &amp; Unit dengan benar lalu pilih 1 video terbaik.
+        <strong>Aturan Voting:</strong> Setiap peserta memiliki <strong>1 hak suara setara</strong> di setiap sesi. Isi Nama &amp; Unit dengan benar lalu pilih 1 video terbaik.
       </div>
 
+      <div id="adminVotePreviewNotice" class="admin-preview-banner" hidden></div>
+
       <div id="voterVideosHiddenNotice" class="card notice-card" hidden>
-        <h2>Akses Video Ditutup Sementara oleh Admin</h2>
-        <p>Panitia sedang mengunci tampilan daftar video untuk sementara waktu. Halaman ini akan otomatis tampil begitu akses dibuka kembali.</p>
+        <h2>🔒 Akses Video Sedang Ditutup / Disembunyikan Panitia</h2>
+        <p>Silakan ikuti arahan panitia atau scan barcode sesi berikutnya.</p>
       </div>
 
       <div id="voterClosedNotice" class="card notice-card" hidden>
-        <h2>Voting Sedang Ditutup</h2>
-        <p>Tunggu arahan MC / Panitia untuk membuka sesi voting. Halaman ini otomatis diperbarui.</p>
+        <h2>🎬 Vote Video Kreatif Terbaik 2026!</h2>
+        <p>Sesi voting saat ini telah <strong>DITUTUP</strong> oleh panitia. Terima kasih atas partisipasi Anda!</p>
       </div>
 
       <div id="voterCountdownNotice" class="card notice-card accent-border" hidden>
@@ -106,6 +126,9 @@
       </div>
 
       <div id="qcContent">
+        <div id="qcAdminPreviewNotice" class="admin-preview-banner" hidden>
+          Mode Pratinjau Admin — Quick Count masih disembunyikan dari pengunjung reguler.
+        </div>
         <div class="panel-header">
           <div>
             <h2 class="section-heading" id="qcSessionLabel">Live Quick Count</h2>
@@ -113,7 +136,6 @@
           </div>
           <div class="panel-header-actions">
             <span class="big-counter" id="qcTotalVotes">0 Suara</span>
-            <button type="button" class="btn btn-ghost btn-sm" id="btnExitProjector" hidden>Keluar Proyektor</button>
           </div>
         </div>
         <div id="qcList" class="qc-list">
@@ -132,6 +154,9 @@
       </div>
 
       <div id="winnersContent">
+        <div id="winnersAdminPreviewNotice" class="admin-preview-banner" hidden>
+          Mode Pratinjau Admin — Pengumuman Pemenang masih disembunyikan dari pengunjung reguler.
+        </div>
         <div class="panel-header">
           <div>
             <h2 class="section-heading" id="winnersSessionLabel">Podium Pemenang</h2>
@@ -244,7 +269,7 @@
             <div class="video-add-bottom">
               <div class="field" style="flex: 1 1 260px;">
                 <label for="addVideoDesc">Deskripsi Tambahan <span class="muted-tag">(opsional)</span></label>
-                <input type="text" id="addVideoDesc" maxlength="300" placeholder="Catatan / deskripsi singkat di bawah kartu video..." />
+                <input type="text" id="addVideoDesc" maxlength="300" placeholder="Catatan / deskripsi singkat pada kartu video..." />
               </div>
               <button type="button" class="btn btn-gold" id="btnAddSingleVideo">+ Tambah Video</button>
             </div>
@@ -376,6 +401,9 @@
     </section>
   </main>
 
+  <!-- Tombol Keluar Fullscreen / Proyektor (aktif di semua tab) -->
+  <button type="button" class="btn btn-ghost btn-sm projector-exit-fab" id="btnExitProjector" hidden>✕ Keluar Fullscreen</button>
+
   <footer class="site-footer">
     <div class="container">
       <span>BCA KCU Serang — Year-End Celebration 2026</span>
@@ -430,7 +458,7 @@
         </div>
         <div class="field">
           <label for="editVideoDesc">Deskripsi Tambahan <span class="muted-tag">(opsional)</span></label>
-          <input type="text" id="editVideoDesc" maxlength="300" placeholder="Keterangan singkat di bawah kartu video..." />
+          <input type="text" id="editVideoDesc" maxlength="300" placeholder="Keterangan singkat pada kartu video..." />
         </div>
         <div class="field">
           <label for="editVideoUrl">Link Video (Google Drive / YouTube / MP4)</label>
@@ -484,7 +512,7 @@
 
   <script src="./videos-data.js?v=20261221"></script>
   <script src="./backups-admin.js?v=20261221"></script>
-  <script src="./app.js?v=20261221"></script>
+  <script src="./app.js?v=20261221b"></script>
   <script src="./audit-panel.js?v=20261221"></script>
 </body>
 </html>
