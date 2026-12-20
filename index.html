@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Live Voting 2026 — BCA KCU Serang | Retro Vibes, Future Strides</title>
-  <link rel="stylesheet" href="./audit-panel.css" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./audit-panel.css?v=20261220" />
+  <link rel="stylesheet" href="./style.css?v=20261220" />
 </head>
 <body>
   <div class="retro-bg" aria-hidden="true"></div>
@@ -38,7 +38,7 @@
   </nav>
 
   <main class="container main-content">
-    <!-- TAB 1: BILIK VOTING (1 Hak Suara — Karyawan & CEO Sama) -->
+    <!-- TAB 1: BILIK VOTING -->
     <section id="tab-vote" class="tab-panel active">
       <div class="info-banner">
         <strong>Aturan Voting:</strong> Setiap peserta (karyawan maupun CEO) memiliki <strong>1 hak suara setara</strong> di setiap sesi. Isi Nama &amp; Unit dengan benar lalu pilih 1 video terbaik.
@@ -213,7 +213,7 @@
           <div class="panel-header">
             <div>
               <h2 class="section-heading">Riwayat Backup &amp; Callback Sesi</h2>
-              <p class="muted-text">Setiap sesi disimpan terpisah di tabel permanen <code>voting_backups</code> (anti-timpa). Gunakan tombol <strong>Lihat / CSV / JSON</strong> untuk bukti keadilan tanpa mengganggu voting live.</p>
+              <p class="muted-text">Setiap sesi disimpan terpisah di tabel permanen <code>voting_backups</code> (anti-timpa). Gunakan tombol <strong>Lihat / CSV / JSON</strong> untuk bukti keadilan lengkap dengan IP, Role VIP, dan jam WIB tanpa mengganggu voting live.</p>
             </div>
             <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshBackups">Muat Ulang Arsip</button>
           </div>
@@ -238,7 +238,7 @@
           <div class="bk-box">
             <h3 class="sub-heading">B. Pindah Sesi Otomatis (Backup Dulu → Muat Kandidat dari Arsip)</h3>
             <div class="field">
-              <label for="backupSourceSelect">Pilih Sumber Daftar Video (biasanya <code>backup_preliminary_2026</code> / 17 Video):</label>
+              <label for="backupSourceSelect">Pilih Sumber Daftar Video (mis. <code>best_videoceo_2026</code> / 17 Video):</label>
               <select id="backupSourceSelect">
                 <option value="">-- Muat ulang daftar arsip --</option>
               </select>
@@ -252,6 +252,8 @@
               </button>
             </div>
           </div>
+
+          <p class="error-text" id="backupErrorBanner" hidden></p>
 
           <div class="table-scroll" style="margin-top: 14px;">
             <table class="data-table">
@@ -294,10 +296,10 @@
           <div class="panel-header">
             <div>
               <h2 class="section-heading">Audit Log Pemilih (Live Sesi Aktif)</h2>
-              <p class="muted-text">Daftar lengkap suara yang masuk pada sesi aktif saat ini.</p>
+              <p class="muted-text" id="liveAuditCount">Daftar lengkap suara yang masuk pada sesi aktif saat ini (gabungan auditLog &amp; voters).</p>
             </div>
             <div class="panel-header-actions">
-              <input type="search" id="auditSearchInput" class="search-input" placeholder="Cari nama / unit / video..." />
+              <input type="search" id="auditSearchInput" class="search-input" placeholder="Cari nama / VIP / unit / video / IP..." />
               <button type="button" class="btn btn-ghost btn-sm" id="btnExportLiveCsv">Export CSV Live</button>
             </div>
           </div>
@@ -308,10 +310,13 @@
                 <tr>
                   <th>#</th>
                   <th>Nama</th>
+                  <th>Role</th>
                   <th>Unit</th>
                   <th>Pilihan Video</th>
                   <th>Waktu (WIB)</th>
+                  <th>Perangkat / OS</th>
                   <th>Device ID</th>
+                  <th>IP Address</th>
                   <th>Aksi</th>
                 </tr>
               </thead>
@@ -331,7 +336,7 @@
     </div>
   </footer>
 
-  <!-- Overlay Countdown Reveal Sebelum Voting Dibuka -->
+  <!-- Overlay Countdown Reveal -->
   <div id="countdownOverlay" class="countdown-overlay" hidden>
     <div class="countdown-card">
       <div class="countdown-tag">VOTING AKAN DIBUKA</div>
@@ -363,21 +368,24 @@
           <h3 id="backupPreviewTitle">Callback Arsip</h3>
           <small class="muted-text" id="backupPreviewMeta"></small>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseBackupModal">Tutup</button>
+        <div class="panel-header-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="btnBackupModalCsv">Download CSV Arsip Ini</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnCloseBackupModal">Tutup</button>
+        </div>
       </div>
       <div style="margin: 12px 0;">
-        <input type="search" id="backupPreviewFilter" class="search-input" style="width: 100%;" placeholder="Filter audit log arsip (nama / unit / pilihan video)..." />
+        <input type="search" id="backupPreviewFilter" class="search-input" style="width: 100%; max-width: none;" placeholder="Filter audit log arsip (nama / role / unit / pilihan video / perangkat / IP)..." />
       </div>
       <div id="backupPreviewBody"></div>
     </div>
   </div>
 
-  <!-- Notifikasi Live Toast (Hanya muncul untuk suara BARU setelah halaman dimuat) -->
+  <!-- Notifikasi Live Toast -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="./videos-data.js"></script>
-  <script src="./backups-admin.js"></script>
-  <script src="./app.js"></script>
-  <script src="./audit-panel.js"></script>
+  <script src="./videos-data.js?v=20261220"></script>
+  <script src="./backups-admin.js?v=20261220"></script>
+  <script src="./app.js?v=20261220"></script>
+  <script src="./audit-panel.js?v=20261220"></script>
 </body>
 </html>
