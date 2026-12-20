@@ -132,10 +132,30 @@ function extractDriveIdServer(raw) {
   if (!s || /youtube\.com|youtu\.be/i.test(s)) return '';
   if (/^[a-zA-Z0-9_-]{12,80}$/.test(s)) return s;
   const match =
-    s.match(/\/file\/d\/([a-zA-Z0-9_-]+)/i) ||
+    s.match(/\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/i) ||
     s.match(/\/d\/([a-zA-Z0-9_-]+)/i) ||
     s.match(/[?&]id=([a-zA-Z0-9_-]+)/i);
   return match && match[1] ? match[1] : '';
+}
+
+function isAutoNumberLabel(label) {
+  const clean = String(label || '').trim();
+  return /^video\s*#?\s*\d+$/i.test(clean) || /^#\s*\d+$/.test(clean);
+}
+
+function renumberAutoLabels(videos, forceAll = false) {
+  return videos.map((v, idx) => {
+    const hasLabelProp = Object.prototype.hasOwnProperty.call(v, 'label');
+    const curLabel = hasLabelProp ? String(v.label ?? '').trim() : '';
+    if (forceAll || !hasLabelProp || isAutoNumberLabel(curLabel)) {
+      return { ...v, label: `VIDEO #${idx + 1}` };
+    }
+    return v;
+  });
+}
+
+function isRawVideoId(value) {
+  return /^vid-[a-z0-9-]+$/i.test(String(value || '').trim());
 }
 
 function getMediaList(state) {
@@ -249,11 +269,18 @@ function buildPublicPayload(state, devId) {
         return item;
       });
 
-  const chosenId = voterRecord?.videoId || voterRecord?.candidateId || '';
-  const chosenObj = chosenId ? rawVideos.find((v) => v.id === chosenId) : null;
-  const votedForTitle =
-    voterRecord?.videoTitle ||
-    (chosenObj ? chosenObj.title || chosenObj.label || chosenObj.team || chosenId : null);
+  const chosenId = String(voterRecord?.videoId || voterRecord?.candidateId || '').trim();
+  const chosenIdx = chosenId ? rawVideos.findIndex((v) => v.id === chosenId) : -1;
+  const chosenObj = chosenIdx >= 0 ? rawVideos[chosenIdx] : null;
+  const chosenTitle = chosenObj
+    ? String(chosenObj.title || chosenObj.label || chosenObj.team || `Video #${chosenIdx + 1}`).trim()
+    : null;
+  const rawVoterTitle = String(voterRecord?.videoTitle || '').trim();
+  const votedForTitle = voterRecord
+    ? chosenTitle ||
+      (rawVoterTitle && !isRawVideoId(rawVoterTitle) ? rawVoterTitle : null) ||
+      (chosenId && !isRawVideoId(chosenId) ? chosenId : 'Video yang sebelumnya kamu pilih (sudah diperbarui panitia)')
+    : null;
 
   const recentFeed = videosHidden
     ? []
@@ -459,6 +486,11 @@ export default async function handler(req, res) {
 
         const videos = getMediaList(loaded.state).map((v) => ({ ...v }));
         const newId = `vid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+        const inputLabel = Object.prototype.hasOwnProperty.call(payload, 'label')
+          ? String(payload.label ?? '').trim()
+          : '';
+        const autoLabel = Boolean(payload.autoLabel);
+
         const rawInput = {
           id: newId,
           title: payload.title ?? '',
@@ -466,20 +498,19 @@ export default async function handler(req, res) {
           driveUrl: payload.driveUrl ?? payload.url ?? '',
           driveId: payload.driveId ?? '',
           description: payload.description ?? '',
+          label: inputLabel || (autoLabel ? `VIDEO #${videos.length + 1}` : ''),
           votes: 0,
         };
-        if (Object.prototype.hasOwnProperty.call(payload, 'label')) {
-          rawInput.label = payload.label ?? '';
-        }
         const cleaned = sanitizeVideoObject(rawInput, newId);
         if (!cleaned) {
           return res.status(400).json({ ok: false, error: 'Data video tidak valid.' });
         }
 
         videos.push(cleaned);
+        const finalVideos = autoLabel ? renumberAutoLabels(videos, false) : videos;
         const nextState = {
           ...loaded.state,
-          videos,
+          videos: finalVideos,
           updatedAt: new Date().toISOString(),
         };
         syncCandidatesMirror(nextState);
@@ -558,9 +589,90 @@ export default async function handler(req, res) {
           return res.status(404).json({ ok: false, error: 'Video tidak ditemukan.' });
         }
 
+        const finalVideos = payload.autoRenumberLabels
+          ? renumberAutoLabels(filtered, false)
+          : filtered;
+
         const nextState = {
           ...loaded.state,
-          videos: filtered,
+          videos: finalVideos,
+          updatedAt: new Date().toISOString(),
+        };
+        syncCandidatesMirror(nextState);
+
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: computeTotalVotes(nextState),
+          state: nextState,
+        });
+      }
+
+      if (subAction === 'reorder_videos') {
+        const orderedIds = Array.isArray(payload.orderedIds)
+          ? payload.orderedIds.map((x) => String(x || '').trim()).filter(Boolean)
+          : [];
+        if (orderedIds.length === 0) {
+          return res.status(400).json({ ok: false, error: 'Urutan video tidak valid.' });
+        }
+
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const videos = getMediaList(loaded.state).map((v) => ({ ...v }));
+        const byId = new Map(videos.map((v) => [String(v.id), v]));
+        const reordered = [];
+        const usedIds = new Set();
+
+        orderedIds.forEach((id) => {
+          if (byId.has(id) && !usedIds.has(id)) {
+            reordered.push(byId.get(id));
+            usedIds.add(id);
+          }
+        });
+        videos.forEach((v) => {
+          const id = String(v.id);
+          if (!usedIds.has(id)) {
+            reordered.push(v);
+            usedIds.add(id);
+          }
+        });
+
+        const finalVideos = payload.autoRenumberLabels
+          ? renumberAutoLabels(reordered, false)
+          : reordered;
+
+        const nextState = {
+          ...loaded.state,
+          videos: finalVideos,
+          updatedAt: new Date().toISOString(),
+        };
+        syncCandidatesMirror(nextState);
+
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: computeTotalVotes(nextState),
+          state: nextState,
+        });
+      }
+
+      if (subAction === 'renumber_video_labels') {
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const videos = getMediaList(loaded.state).map((v) => ({ ...v }));
+        const finalVideos = renumberAutoLabels(videos, Boolean(payload.forceAll ?? true));
+
+        const nextState = {
+          ...loaded.state,
+          videos: finalVideos,
           updatedAt: new Date().toISOString(),
         };
         syncCandidatesMirror(nextState);
