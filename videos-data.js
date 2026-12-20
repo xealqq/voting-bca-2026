@@ -73,7 +73,7 @@
     return videos
       .map((v) => {
         const title = String(v.title || '').trim();
-        const url = String(v.driveUrl || v.driveId || '').trim();
+        const url = String(v.driveUrl || v.url || v.driveId || '').trim();
         const team = String(v.team || '').trim();
         return team ? `${title} | ${url} | ${team}` : `${title} | ${url}`;
       })
