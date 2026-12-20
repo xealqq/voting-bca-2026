@@ -964,7 +964,12 @@ body.projector-mode .qc-bar-track {
   font-weight: 600;
 }
 
-/* Bilik Voting: Deskripsi di ATAS, Frame di tengah, Pilih Video Ini di CENTER bawah */
+/* Bilik Voting: Deskripsi di ATAS, Player Langsung di Kartu, Tombol Hijau Terang */
+.video-card.selected {
+  border-color: #22c55e !important;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.5), 0 0 28px rgba(34, 197, 94, 0.38) !important;
+}
+
 .video-card-head {
   display: flex;
   align-items: flex-start;
@@ -1004,24 +1009,136 @@ body.projector-mode .qc-bar-track {
   color: var(--cyan);
 }
 
+.video-frame-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.video-frame-wrap iframe,
 .video-frame-wrap video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  border: 0;
   background: #000;
+}
+
+.video-frame-wrap video {
   object-fit: contain;
 }
 
 .video-pick-center {
   display: flex;
   justify-content: center;
-  margin-top: 4px;
+  margin-top: 8px;
 }
 
+/* Tombol "Pilih Video Ini" — Hijau Terang + Animasi */
 .video-pick-center .btn-pick {
   width: 100%;
   max-width: 240px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  border: 0;
+  background: linear-gradient(135deg, #22c55e, #00e676);
+  color: #04210f;
+  box-shadow: 0 4px 16px rgba(34, 197, 94, 0.35);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, filter 0.18s ease;
+  animation: pickBtnPulse 2.6s ease-in-out infinite;
+}
+
+.video-pick-center .btn-pick:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.08);
+  box-shadow: 0 8px 24px rgba(0, 230, 118, 0.58);
+}
+
+.video-pick-center .btn-pick:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.video-pick-center .btn-pick.is-selected {
+  background: linear-gradient(135deg, #4ade80, #16a34a);
+  color: #02210e;
+  box-shadow: 0 0 0 3px rgba(134, 239, 172, 0.55), 0 0 26px rgba(34, 197, 94, 0.78);
+  animation: pickSelectedPop 0.4s cubic-bezier(0.18, 1.4, 0.32, 1), pickBtnPulse 1.8s ease-in-out 0.4s infinite;
+}
+
+.video-pick-center .btn-pick:disabled {
+  background: rgba(34, 197, 94, 0.2);
+  color: rgba(209, 250, 229, 0.65);
+  box-shadow: none;
+  animation: none;
+  cursor: not-allowed;
+}
+
+/* Tombol "Kirim Suara" di Dock Bawah — Hijau Terang Kontras */
+#btnSubmitVote {
+  border: 0;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  background: linear-gradient(135deg, #16a34a, #22c55e, #4ade80);
+  color: #031c0d;
+  box-shadow: 0 6px 22px rgba(34, 197, 94, 0.48);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, filter 0.18s ease;
+}
+
+#btnSubmitVote:not(:disabled) {
+  animation: submitGreenPulse 2s ease-in-out infinite;
+}
+
+#btnSubmitVote:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.08);
+  box-shadow: 0 10px 28px rgba(0, 230, 118, 0.68);
+}
+
+#btnSubmitVote:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+#btnSubmitVote:disabled {
+  background: rgba(148, 163, 184, 0.24);
+  color: rgba(226, 232, 240, 0.55);
+  box-shadow: none;
+  animation: none;
+  cursor: not-allowed;
+}
+
+@keyframes pickBtnPulse {
+  0%, 100% {
+    box-shadow: 0 4px 16px rgba(34, 197, 94, 0.35);
+  }
+  50% {
+    box-shadow: 0 6px 24px rgba(0, 230, 118, 0.62);
+  }
+}
+
+@keyframes pickSelectedPop {
+  0% { transform: scale(0.88); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes submitGreenPulse {
+  0%, 100% {
+    box-shadow: 0 6px 22px rgba(34, 197, 94, 0.45);
+  }
+  50% {
+    box-shadow: 0 8px 30px rgba(74, 222, 128, 0.82);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video-pick-center .btn-pick,
+  #btnSubmitVote:not(:disabled) {
+    animation: none;
+  }
 }
 
 /* Mode Proyektor / Fullscreen di semua tab */
@@ -1058,7 +1175,7 @@ body.projector-mode .main-content {
   display: none !important;
 }
 
-/* Admin: Form Tambah Video & List Edit/Hapus */
+/* Admin: Form Tambah Video, Drag & Drop, List Edit/Hapus */
 .video-add-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -1073,11 +1190,40 @@ body.projector-mode .main-content {
   margin-top: 10px;
 }
 
+.admin-reorder-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.24);
+}
+
+.reorder-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.reorder-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #22c55e;
+  cursor: pointer;
+}
+
 .admin-video-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .admin-video-row {
@@ -1090,10 +1236,73 @@ body.projector-mode .main-content {
   border-radius: 12px;
   background: rgba(8, 6, 26, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+}
+
+.admin-video-row.is-dragging {
+  opacity: 0.45;
+  border-style: dashed;
+  border-color: #22c55e;
+}
+
+.admin-video-row.is-drag-over {
+  border-color: #4ade80;
+  background: rgba(34, 197, 94, 0.14);
+  transform: translateY(-2px);
+}
+
+.drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 1.05rem;
+  font-weight: 800;
+  cursor: grab;
+  user-select: none;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.drag-handle:hover {
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.45);
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.admin-order-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: rgba(255, 63, 164, 0.16);
+  border: 1px solid rgba(255, 63, 164, 0.4);
+  color: #fda4af;
+  font-size: 0.78rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.admin-video-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 210px;
+  flex: 1 1 auto;
 }
 
 .admin-video-info {
-  min-width: 200px;
+  min-width: 160px;
   flex: 1 1 auto;
 }
 
@@ -1110,7 +1319,7 @@ body.projector-mode .main-content {
 }
 
 .admin-video-votes {
-  color: var(--cyan);
+  color: #4ade80;
   font-weight: 700;
 }
 
@@ -1118,6 +1327,13 @@ body.projector-mode .main-content {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
+}
+
+.btn-move-mini {
+  min-width: 32px;
+  padding: 4px 8px;
+  font-size: 0.75rem;
 }
 
 .bulk-summary {
