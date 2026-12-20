@@ -901,7 +901,30 @@ body.projector-mode .qc-bar-track {
 }
 
 
-/* ===== TAMBAHAN FITUR BARU (TETAP MENGIKUTI TEMA SAAT INI) ===== */
+/* ===== TAMBAHAN FITUR BARU (DARK + TEMA TERANG HALFTONE) ===== */
+
+/* Kanvas halftone cyan khusus Tema Terang */
+.halftone-canvas {
+  display: none;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+}
+
+body[data-theme="light"] .halftone-canvas {
+  display: block;
+}
+
+body[data-theme="light"] .site-header,
+body[data-theme="light"] .nav-bar,
+body[data-theme="light"] .main-content,
+body[data-theme="light"] .site-footer {
+  position: relative;
+  z-index: 1;
+}
 
 /* Logo BCA di sebelah kiri judul header (klik 3x rahasia ke Admin) */
 .brand-row {
@@ -919,7 +942,7 @@ body.projector-mode .qc-bar-track {
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
-  filter: drop-shadow(0 4px 12px rgba(0, 91, 170, 0.3));
+  filter: drop-shadow(0 4px 12px rgba(0, 91, 170, 0.25));
 }
 
 .brand-bca-logo svg,
@@ -946,13 +969,17 @@ body.projector-mode .qc-bar-track {
   color: #052e16;
 }
 
+.btn-theme-toggle {
+  white-space: nowrap;
+}
+
 .muted-tag {
   font-weight: 500;
   font-size: 0.78em;
   color: var(--muted);
 }
 
-/* Banner khusus Pratinjau Admin (tersembunyi dari pengunjung reguler) */
+/* Banner khusus Pratinjau Admin */
 .admin-preview-banner {
   margin-bottom: 14px;
   padding: 10px 14px;
@@ -964,10 +991,38 @@ body.projector-mode .qc-bar-track {
   font-weight: 600;
 }
 
-/* Bilik Voting: Deskripsi di ATAS, Player Langsung di Kartu, Tombol Hijau Terang */
+/* Toolbar Voting */
+.vote-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* QR Modal clickable link + buttons */
+.qr-url-link {
+  color: var(--cyan);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: underline;
+  word-break: break-all;
+}
+
+.qr-btn-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* Bilik Voting: Deskripsi di ATAS, Player + Hybrid Drive Poster */
+.video-card {
+  transition: border-color 0.2s ease, box-shadow 0.22s ease, transform 0.18s ease;
+}
+
 .video-card.selected {
   border-color: #22c55e !important;
-  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.5), 0 0 28px rgba(34, 197, 94, 0.38) !important;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.55), 0 0 26px rgba(34, 197, 94, 0.38) !important;
 }
 
 .video-card-head {
@@ -994,13 +1049,13 @@ body.projector-mode .qc-bar-track {
 
 .drive-corner-link {
   flex-shrink: 0;
-  font-size: 0.7rem;
-  font-weight: 600;
+  font-size: 0.72rem;
+  font-weight: 700;
   color: var(--muted);
   text-decoration: none;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 6px;
-  opacity: 0.72;
+  opacity: 0.8;
   transition: opacity 0.18s ease, color 0.18s ease;
 }
 
@@ -1013,7 +1068,7 @@ body.projector-mode .qc-bar-track {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  background: #000;
+  background: #0a0a14;
   border-radius: 10px;
   overflow: hidden;
 }
@@ -1032,55 +1087,158 @@ body.projector-mode .qc-bar-track {
   object-fit: contain;
 }
 
+/* Poster Google Drive rapi (anti 17 kotak "Login ke Akun Google") */
+.drive-poster-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(circle at 22% 28%, rgba(0, 229, 255, 0.24), transparent 55%),
+    radial-gradient(circle at 80% 78%, rgba(133, 130, 255, 0.28), transparent 58%),
+    linear-gradient(135deg, #0d1328, #191032);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.drive-poster-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.78;
+}
+
+.drive-poster-overlay {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(6, 6, 18, 0.28), rgba(6, 6, 18, 0.62));
+}
+
+.btn-play-poster {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  background: rgba(10, 10, 20, 0.8);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.btn-play-poster:hover {
+  transform: scale(1.05);
+  background: #ffffff;
+  color: #0a0a0a;
+}
+
+.drive-poster-ext {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  opacity: 0.92;
+}
+
+.drive-poster-ext:hover {
+  color: #c8ff00;
+}
+
+.drive-login-tip {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  color: var(--muted);
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
+.drive-login-tip a {
+  color: var(--cyan);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.drive-login-tip a:hover {
+  text-decoration: underline;
+}
+
 .video-pick-center {
   display: flex;
   justify-content: center;
   margin-top: 8px;
 }
 
-/* Tombol "Pilih Video Ini" — Hijau Terang + Animasi */
+/* Tombol "Pilih Video Ini" — Netral saat diam, HIJAU hanya saat di-hover / DIPILIH */
 .video-pick-center .btn-pick {
   width: 100%;
   max-width: 240px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  border: 0;
-  background: linear-gradient(135deg, #22c55e, #00e676);
-  color: #04210f;
-  box-shadow: 0 4px 16px rgba(34, 197, 94, 0.35);
-  transition: transform 0.18s ease, box-shadow 0.22s ease, filter 0.18s ease;
-  animation: pickBtnPulse 2.6s ease-in-out infinite;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  background: rgba(255, 255, 255, 0.07);
+  color: #e2e8f0;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  box-shadow: none;
+  animation: none;
+  transition: transform 0.16s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
 }
 
 .video-pick-center .btn-pick:hover:not(:disabled) {
-  transform: translateY(-2px) scale(1.03);
-  filter: brightness(1.08);
-  box-shadow: 0 8px 24px rgba(0, 230, 118, 0.58);
+  transform: translateY(-2px);
+  background: #22c55e;
+  color: #04210f;
+  border-color: #16a34a;
+  box-shadow: 0 5px 18px rgba(34, 197, 94, 0.45);
 }
 
 .video-pick-center .btn-pick:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 .video-pick-center .btn-pick.is-selected {
-  background: linear-gradient(135deg, #4ade80, #16a34a);
+  background: linear-gradient(135deg, #22c55e, #00e676);
   color: #02210e;
-  box-shadow: 0 0 0 3px rgba(134, 239, 172, 0.55), 0 0 26px rgba(34, 197, 94, 0.78);
-  animation: pickSelectedPop 0.4s cubic-bezier(0.18, 1.4, 0.32, 1), pickBtnPulse 1.8s ease-in-out 0.4s infinite;
+  border-color: #16a34a;
+  font-weight: 800;
+  box-shadow: 0 0 0 3px rgba(134, 239, 172, 0.55), 0 0 24px rgba(34, 197, 94, 0.7);
+  animation: pickSelectedPop 0.36s cubic-bezier(0.18, 1.4, 0.32, 1);
 }
 
 .video-pick-center .btn-pick:disabled {
-  background: rgba(34, 197, 94, 0.2);
-  color: rgba(209, 250, 229, 0.65);
+  background: rgba(148, 163, 184, 0.1);
+  color: rgba(226, 232, 240, 0.45);
+  border-color: rgba(148, 163, 184, 0.18);
   box-shadow: none;
-  animation: none;
   cursor: not-allowed;
 }
 
-/* Tombol "Kirim Suara" di Dock Bawah — Hijau Terang Kontras */
+/* Tombol "Kirim Suara" — Abu-abu sebelum pilih, Hijau terang sesudah ada pilihan */
 #btnSubmitVote {
-  border: 0;
-  font-weight: 900;
+  border: 1.5px solid transparent;
+  font-weight: 800;
   letter-spacing: 0.02em;
   background: linear-gradient(135deg, #16a34a, #22c55e, #4ade80);
   color: #031c0d;
@@ -1094,8 +1252,8 @@ body.projector-mode .qc-bar-track {
 
 #btnSubmitVote:hover:not(:disabled) {
   transform: translateY(-2px) scale(1.03);
-  filter: brightness(1.08);
-  box-shadow: 0 10px 28px rgba(0, 230, 118, 0.68);
+  filter: brightness(1.06);
+  box-shadow: 0 10px 28px rgba(0, 230, 118, 0.65);
 }
 
 #btnSubmitVote:active:not(:disabled) {
@@ -1103,47 +1261,68 @@ body.projector-mode .qc-bar-track {
 }
 
 #btnSubmitVote:disabled {
-  background: rgba(148, 163, 184, 0.24);
+  background: rgba(148, 163, 184, 0.22);
   color: rgba(226, 232, 240, 0.55);
+  border-color: rgba(148, 163, 184, 0.25);
   box-shadow: none;
   animation: none;
   cursor: not-allowed;
 }
 
-@keyframes pickBtnPulse {
-  0%, 100% {
-    box-shadow: 0 4px 16px rgba(34, 197, 94, 0.35);
-  }
-  50% {
-    box-shadow: 0 6px 24px rgba(0, 230, 118, 0.62);
-  }
-}
-
 @keyframes pickSelectedPop {
-  0% { transform: scale(0.88); }
-  55% { transform: scale(1.08); }
+  0% { transform: scale(0.9); }
+  55% { transform: scale(1.06); }
   100% { transform: scale(1); }
 }
 
 @keyframes submitGreenPulse {
   0%, 100% {
-    box-shadow: 0 6px 22px rgba(34, 197, 94, 0.45);
+    box-shadow: 0 6px 22px rgba(34, 197, 94, 0.42);
   }
   50% {
-    box-shadow: 0 8px 30px rgba(74, 222, 128, 0.82);
+    box-shadow: 0 8px 28px rgba(74, 222, 128, 0.78);
   }
+}
+
+/* Smooth transition pada Quick Count bars */
+.qc-bar-fill {
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .video-pick-center .btn-pick,
+  .video-pick-center .btn-pick.is-selected,
   #btnSubmitVote:not(:disabled) {
     animation: none;
   }
+  .qc-bar-fill {
+    transition: none;
+  }
 }
 
-/* Mode Proyektor / Fullscreen di semua tab */
-body.projector-mode .site-header,
-body.projector-mode .nav-bar,
+/* Mode Proyektor / Fullscreen — HEAD BAR & NAVIGASI TETAP TAMPIL RAPI */
+body.projector-mode .site-header {
+  display: block !important;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+body.projector-mode .header-inner {
+  gap: 10px;
+}
+
+body.projector-mode .brand-bca-logo svg,
+body.projector-mode .brand-bca-logo img {
+  height: 36px;
+}
+
+body.projector-mode .brand-title {
+  font-size: clamp(1.05rem, 2vw, 1.4rem);
+}
+
+body.projector-mode .nav-bar {
+  display: block !important;
+}
+
 body.projector-mode .site-footer {
   display: none !important;
 }
@@ -1151,28 +1330,7 @@ body.projector-mode .site-footer {
 body.projector-mode .main-content {
   max-width: 100%;
   width: 100%;
-  padding: 24px 36px 40px;
-  min-height: 100vh;
-}
-
-.projector-exit-fab {
-  position: fixed;
-  top: 14px;
-  right: 16px;
-  z-index: 205;
-  background: rgba(12, 10, 32, 0.75);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  opacity: 0.45;
-  transition: opacity 0.2s ease;
-}
-
-.projector-exit-fab:hover {
-  opacity: 1;
-}
-
-.projector-exit-fab[hidden] {
-  display: none !important;
+  padding: 16px 28px 36px;
 }
 
 /* Admin: Form Tambah Video, Drag & Drop, List Edit/Hapus */
@@ -1478,4 +1636,467 @@ body.projector-mode .main-content {
   height: 100vh;
   z-index: 210;
   pointer-events: none;
+}
+
+/* =====================================================================
+ * TEMA TERANG (HALFTONE WHITE + PERIWINKLE + ACID LIME + CYAN DOTS)
+ * Mengikuti warna, font, dan tone video referensi tanpa mengubah tata letak
+ * ===================================================================== */
+body[data-theme="light"] {
+  --bg: #ffffff;
+  --text: #0a0a0a;
+  --muted: #3f4652;
+  --cyan: #0891b2;
+  --pink: #6f6aff;
+  --gold: #c8ff00;
+  --lime: #c8ff00;
+  --periwinkle: #8582ff;
+  --ink: #0a0a0a;
+  background: #ffffff !important;
+  color: #0a0a0a !important;
+  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif !important;
+}
+
+body[data-theme="light"] .retro-bg {
+  display: none !important;
+}
+
+/* Header periwinkle tegas seperti top bar referensi */
+body[data-theme="light"] .site-header {
+  background: var(--periwinkle) !important;
+  border-bottom: 2px solid var(--ink) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+body[data-theme="light"] .brand-bca-logo {
+  filter: none;
+}
+
+body[data-theme="light"] .brand-badge {
+  display: inline-block;
+  background: var(--lime) !important;
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 3px;
+  border: 1.5px solid var(--ink);
+}
+
+body[data-theme="light"] .brand-title {
+  color: var(--ink) !important;
+  font-family: 'Space Grotesk', sans-serif !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em !important;
+  text-shadow: none !important;
+  background: none !important;
+  -webkit-text-fill-color: #0a0a0a !important;
+}
+
+body[data-theme="light"] .brand-sub {
+  color: #111111 !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+body[data-theme="light"] .status-pill,
+body[data-theme="light"] .stat-pill {
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+  border: 1.5px solid var(--ink) !important;
+  box-shadow: none !important;
+}
+
+body[data-theme="light"] .status-pill.status-closed {
+  background: #ffffff !important;
+  color: var(--ink) !important;
+}
+
+body[data-theme="light"] .status-pill.status-open {
+  background: var(--lime) !important;
+  color: var(--ink) !important;
+}
+
+body[data-theme="light"] .stat-pill {
+  background: rgba(255, 255, 255, 0.9) !important;
+  color: var(--ink) !important;
+}
+
+body[data-theme="light"] .site-header .btn-ghost {
+  background: #ffffff !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+}
+
+body[data-theme="light"] .site-header .btn-ghost:hover {
+  background: var(--lime) !important;
+  color: var(--ink) !important;
+}
+
+/* Navigasi putih + tab aktif acid lime */
+body[data-theme="light"] .nav-bar {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-bottom: 2px solid var(--ink) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+body[data-theme="light"] .tab-btn {
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+  font-size: 0.84rem !important;
+  border: 1.5px solid transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+body[data-theme="light"] .tab-btn:hover {
+  background: rgba(200, 255, 0, 0.45) !important;
+  border-color: var(--ink) !important;
+}
+
+body[data-theme="light"] .tab-btn.active {
+  background: var(--lime) !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--ink) !important;
+  box-shadow: 2px 2px 0 var(--ink) !important;
+}
+
+/* Heading & teks utama hitam pekat, label monospace */
+body[data-theme="light"] .section-heading,
+body[data-theme="light"] .sub-heading,
+body[data-theme="light"] h2,
+body[data-theme="light"] h3 {
+  color: var(--ink) !important;
+  font-family: 'Space Grotesk', sans-serif !important;
+  letter-spacing: -0.025em !important;
+}
+
+body[data-theme="light"] .muted-text,
+body[data-theme="light"] .muted-tag,
+body[data-theme="light"] .video-team,
+body[data-theme="light"] .video-desc {
+  color: #334155 !important;
+}
+
+body[data-theme="light"] code {
+  background: var(--lime) !important;
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 0.86em;
+}
+
+/* Cards & Panels — putih bersih dengan border hitam tipis */
+body[data-theme="light"] .card,
+body[data-theme="light"] .video-card,
+body[data-theme="light"] .qc-item,
+body[data-theme="light"] .podium-card,
+body[data-theme="light"] .modal-card,
+body[data-theme="light"] .bk-box,
+body[data-theme="light"] .admin-video-row {
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--ink) !important;
+  box-shadow: 3px 3px 0 rgba(10, 10, 10, 0.08) !important;
+  backdrop-filter: blur(4px);
+}
+
+body[data-theme="light"] .video-card.selected {
+  border: 2.5px solid #16a34a !important;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25), 0 8px 24px rgba(22, 163, 74, 0.2) !important;
+}
+
+body[data-theme="light"] .video-num {
+  display: inline-block;
+  align-self: flex-start;
+  background: var(--lime) !important;
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+  font-size: 0.72rem !important;
+  padding: 1px 6px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+}
+
+body[data-theme="light"] .video-title,
+body[data-theme="light"] .admin-video-title-line {
+  color: var(--ink) !important;
+  font-family: 'Space Grotesk', sans-serif !important;
+  font-weight: 700 !important;
+}
+
+body[data-theme="light"] .drive-corner-link,
+body[data-theme="light"] .drive-login-tip a,
+body[data-theme="light"] .qr-url-link,
+body[data-theme="light"] .bulk-summary {
+  color: #3730a3 !important;
+  font-family: 'JetBrains Mono', monospace !important;
+}
+
+body[data-theme="light"] .drive-login-tip {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #334155;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+body[data-theme="light"] .info-banner {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border: 1.5px solid var(--ink) !important;
+  border-left: 6px solid var(--lime) !important;
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 0.82rem !important;
+}
+
+body[data-theme="light"] .info-banner strong {
+  background: var(--lime);
+  padding: 0 4px;
+}
+
+body[data-theme="light"] .notice-card {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border: 2px solid var(--ink) !important;
+  color: var(--ink) !important;
+}
+
+body[data-theme="light"] .success-card {
+  background: #ecfdf5 !important;
+  border: 2px solid #16a34a !important;
+  color: #052e16 !important;
+}
+
+body[data-theme="light"] .admin-preview-banner {
+  background: var(--lime) !important;
+  border: 1.5px dashed var(--ink) !important;
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+}
+
+/* Form Input & Select */
+body[data-theme="light"] input,
+body[data-theme="light"] select,
+body[data-theme="light"] textarea {
+  background: #ffffff !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+}
+
+body[data-theme="light"] input::placeholder,
+body[data-theme="light"] textarea::placeholder {
+  color: #64748b !important;
+}
+
+body[data-theme="light"] label {
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+  font-size: 0.78rem !important;
+}
+
+/* Buttons Tema Terang */
+body[data-theme="light"] .btn-ghost {
+  background: #ffffff !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+}
+
+body[data-theme="light"] .btn-ghost:hover:not(:disabled) {
+  background: var(--lime) !important;
+  color: var(--ink) !important;
+}
+
+body[data-theme="light"] .btn-primary {
+  background: var(--periwinkle) !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+}
+
+body[data-theme="light"] .btn-primary:hover:not(:disabled) {
+  background: var(--lime) !important;
+}
+
+body[data-theme="light"] .btn-accent,
+body[data-theme="light"] .btn-gold {
+  background: var(--lime) !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+}
+
+body[data-theme="light"] .btn-danger {
+  background: #fee2e2 !important;
+  color: #991b1b !important;
+  border: 1.5px solid #991b1b !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+}
+
+/* Tombol Pilih Video Ini di Tema Terang — Netral -> Hijau HANYA saat hover/dipilih */
+body[data-theme="light"] .video-pick-center .btn-pick {
+  background: #ffffff !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  box-shadow: none !important;
+}
+
+body[data-theme="light"] .video-pick-center .btn-pick:hover:not(:disabled) {
+  background: #22c55e !important;
+  color: #04210f !important;
+  border-color: #15803d !important;
+  box-shadow: 0 4px 14px rgba(34, 197, 94, 0.4) !important;
+}
+
+body[data-theme="light"] .video-pick-center .btn-pick.is-selected {
+  background: #22c55e !important;
+  color: #032210 !important;
+  border: 2px solid #14532d !important;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35) !important;
+}
+
+body[data-theme="light"] .video-pick-center .btn-pick:disabled {
+  background: #f1f5f9 !important;
+  color: #94a3b8 !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Submit Dock Tema Terang */
+body[data-theme="light"] .submit-dock {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-top: 2px solid var(--ink) !important;
+  color: var(--ink) !important;
+}
+
+body[data-theme="light"] .selected-info {
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+}
+
+body[data-theme="light"] #btnSubmitVote:disabled {
+  background: #e2e8f0 !important;
+  color: #64748b !important;
+  border: 1.5px solid #94a3b8 !important;
+}
+
+body[data-theme="light"] #btnSubmitVote:not(:disabled) {
+  border: 2px solid #14532d !important;
+}
+
+/* Quick Count Tema Terang */
+body[data-theme="light"] .big-counter {
+  background: var(--lime) !important;
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  border: 1.5px solid var(--ink);
+  padding: 4px 12px;
+  border-radius: 6px;
+}
+
+body[data-theme="light"] .qc-rank {
+  background: var(--lime);
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  padding: 1px 6px;
+  border: 1px solid var(--ink);
+}
+
+body[data-theme="light"] .qc-bar-track {
+  background: #e2e8f0 !important;
+  border: 1px solid var(--ink) !important;
+}
+
+body[data-theme="light"] .qc-bar-fill {
+  background: linear-gradient(90deg, var(--periwinkle), #00e5ff, var(--lime)) !important;
+}
+
+/* Tabel & Admin List Tema Terang */
+body[data-theme="light"] .data-table th {
+  background: var(--periwinkle) !important;
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  border-bottom: 1.5px solid var(--ink) !important;
+}
+
+body[data-theme="light"] .data-table td {
+  color: var(--ink) !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+}
+
+body[data-theme="light"] .admin-reorder-bar {
+  background: rgba(200, 255, 0, 0.25);
+  border: 1.5px solid var(--ink);
+}
+
+body[data-theme="light"] .reorder-toggle {
+  color: var(--ink);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+body[data-theme="light"] .drag-handle {
+  background: #f1f5f9;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+}
+
+body[data-theme="light"] .admin-order-num {
+  background: var(--lime);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+body[data-theme="light"] .admin-video-votes {
+  color: #15803d;
+}
+
+body[data-theme="light"] .podium-score {
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+}
+
+body[data-theme="light"] .podium-badge {
+  background: var(--lime);
+  color: var(--ink) !important;
+  border: 1.5px solid var(--ink);
+  font-family: 'JetBrains Mono', monospace !important;
+  padding: 2px 8px;
+}
+
+/* Modal, Footer & Toast Tema Terang */
+body[data-theme="light"] .modal {
+  background: rgba(10, 10, 18, 0.55) !important;
+}
+
+body[data-theme="light"] .site-footer {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-top: 2px solid var(--ink) !important;
+  color: var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 0.78rem;
+}
+
+body[data-theme="light"] .toast {
+  background: var(--lime) !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-weight: 700 !important;
+  box-shadow: 3px 3px 0 var(--ink) !important;
 }
