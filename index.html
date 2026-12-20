@@ -3,14 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Live Voting 2026 — BCA Serang | Retro Vibes, Future Strides</title>
+  <title>Live Voting 2026 — BCA KCU Serang | Retro Vibes, Future Strides</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./audit-panel.css?v=20261221" />
-  <link rel="stylesheet" href="./style.css?v=20261221b" />
+  <link rel="stylesheet" href="./style.css?v=20261222" />
 </head>
-<body>
+<body data-theme="dark">
   <div class="retro-bg" aria-hidden="true"></div>
+  <!-- Kanvas animasi halftone cyan (aktif otomatis saat Tema Terang) -->
+  <canvas id="halftoneCanvas" class="halftone-canvas" aria-hidden="true"></canvas>
 
-  <!-- Header -->
+  <!-- Header (tetap tampil rapi di Mode Proyektor / Fullscreen) -->
   <header class="site-header">
     <div class="container header-inner">
       <div class="brand-row">
@@ -30,7 +35,7 @@
           </svg>
         </div>
         <div class="brand-block">
-          <div class="brand-badge">BCA SERANG • YEAR-END CELEBRATION 2026</div>
+          <div class="brand-badge">BCA KCU SERANG • YEAR-END 2026</div>
           <h1 class="brand-title">Retro Vibes, Future Strides</h1>
           <p class="brand-sub" id="sessionBadge">Memuat sesi voting...</p>
         </div>
@@ -38,6 +43,7 @@
       <div class="header-actions">
         <span class="status-pill status-closed" id="statusBadge">DITUTUP</span>
         <span class="stat-pill" id="totalVotesBadge">0 Suara</span>
+        <button type="button" class="btn btn-ghost btn-sm btn-theme-toggle" id="btnThemeToggle" title="Ganti tema terang / gelap">☀️ Terang</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btnOpenQr">QR Scan</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btnProjector">Proyektor</button>
       </div>
@@ -101,7 +107,10 @@
 
       <div class="vote-toolbar" id="voteToolbar">
         <h2 class="section-heading">2. Pilih 1 Video Favoritmu</h2>
-        <input type="search" id="searchVideoInput" class="search-input" placeholder="Cari judul video atau unit..." />
+        <div class="vote-toolbar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btnDriveModeToggle" hidden title="Ubah cara tampil video Google Drive">Mode Drive: Poster</button>
+          <input type="search" id="searchVideoInput" class="search-input" placeholder="Cari judul video atau unit..." />
+        </div>
       </div>
 
       <div id="videoGrid" class="video-grid">
@@ -111,7 +120,7 @@
       <div id="submitDock" class="submit-dock">
         <div class="submit-dock-inner container">
           <div class="selected-info" id="selectedVideoBanner">Belum ada video dipilih</div>
-          <button type="button" class="btn btn-primary" id="btnSubmitVote" disabled>Kirim Suara</button>
+          <button type="button" class="btn" id="btnSubmitVote" disabled>Kirim Suara</button>
         </div>
       </div>
     </section>
@@ -132,7 +141,7 @@
         <div class="panel-header">
           <div>
             <h2 class="section-heading" id="qcSessionLabel">Live Quick Count</h2>
-            <p class="muted-text">Diperbarui otomatis setiap beberapa detik.</p>
+            <p class="muted-text">Diperbarui otomatis secara langsung tanpa perlu refresh halaman.</p>
           </div>
           <div class="panel-header-actions">
             <span class="big-counter" id="qcTotalVotes">0 Suara</span>
@@ -195,7 +204,7 @@
     <section id="tab-admin" class="tab-panel">
       <div id="adminLoginBox" class="card login-card">
         <h2 class="section-heading">Login Panel Admin</h2>
-        <p class="muted-text">Masukkan PIN Admin (<code>ADMIN_PIN</code>).</p>
+        <p class="muted-text">Masukkan PIN Admin yang dikonfigurasi di Environment Variable Vercel (<code>ADMIN_PIN</code>).</p>
         <div class="form-inline">
           <input type="password" id="adminPinInput" placeholder="Masukkan PIN Admin" autocomplete="current-password" />
           <button type="button" class="btn btn-primary" id="btnAdminLogin">Masuk Admin</button>
@@ -243,7 +252,7 @@
           <div class="panel-header">
             <div>
               <h2 class="section-heading">Tambah &amp; Kelola Video Peserta (<span id="adminVideoCount">0</span> video)</h2>
-              <p class="muted-text">Semua kolom teks bersifat <strong>opsional</strong> (bisa diisi sekarang atau diedit/dikosongkan nanti lewat tombol <strong>Edit</strong>). Suara lama tetap aman saat tambah/edit video.</p>
+              <p class="muted-text">Semua kolom teks bersifat <strong>opsional</strong> (bisa diedit/dikosongkan lewat <strong>Edit</strong>). Geser baris (drag &amp; drop) atau klik <strong>▲ / ▼</strong> untuk mengatur urutan <code>#</code> tanpa menghapus suara. <strong>Tips bebas login Google:</strong> tempel link publik file <code>.mp4</code> dari Supabase Storage atau hosting MP4 langsung.</p>
             </div>
           </div>
 
@@ -259,11 +268,11 @@
               </div>
               <div class="field">
                 <label for="addVideoLabel">Label Atas / Nomor <span class="muted-tag">(opsional)</span></label>
-                <input type="text" id="addVideoLabel" maxlength="60" placeholder="Misal: VIDEO #1 (kosong = tanpa label)" />
+                <input type="text" id="addVideoLabel" maxlength="60" placeholder="Kosong = lanjut otomatis VIDEO #..." />
               </div>
               <div class="field">
-                <label for="addVideoUrl">Link Video (Google Drive / YouTube / MP4)</label>
-                <input type="text" id="addVideoUrl" maxlength="500" placeholder="https://drive.google.com/file/d/..." />
+                <label for="addVideoUrl">Link Video (MP4 Supabase / Drive / YouTube)</label>
+                <input type="text" id="addVideoUrl" maxlength="500" placeholder="https://...mp4 atau link Google Drive" />
               </div>
             </div>
             <div class="video-add-bottom">
@@ -275,6 +284,14 @@
             </div>
           </div>
 
+          <div class="admin-reorder-bar">
+            <label class="reorder-toggle">
+              <input type="checkbox" id="chkAutoRenumber" checked />
+              <span>Otomatis rapikan label <code>VIDEO #1, #2...</code> saat tambah, hapus, atau geser urutan</span>
+            </label>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnRenumberVideos">🔢 Rapikan Label #1–N</button>
+          </div>
+
           <div id="adminVideoList" class="admin-video-list">
             <div class="empty-state">Belum ada video kandidat.</div>
           </div>
@@ -283,7 +300,7 @@
             <summary class="bulk-summary">Mode Edit Massal / Teks (Opsional — untuk banyak video sekaligus)</summary>
             <div style="margin-top: 12px;">
               <div class="panel-header" style="margin-bottom: 8px;">
-                <p class="muted-text" style="margin: 0;">Format 1 baris: <code>Judul | Link Drive/YouTube/MP4 | Tim | Label (opsional) | Deskripsi (opsional)</code></p>
+                <p class="muted-text" style="margin: 0;">Format 1 baris: <code>Judul | Link MP4/Drive/YouTube | Tim | Label (opsional) | Deskripsi (opsional)</code></p>
                 <button type="button" class="btn btn-ghost btn-sm" id="btnLoadCurrentVideosToBox">Ambil Daftar Aktif ke Kotak</button>
               </div>
               <textarea id="adminVideosBulkInput" class="bulk-textarea" rows="7" placeholder="V01 | https://drive.google.com/file/d/FILE_ID/view | Tim BCA Serang | VIDEO #1"></textarea>
@@ -401,9 +418,6 @@
     </section>
   </main>
 
-  <!-- Tombol Keluar Fullscreen / Proyektor (aktif di semua tab) -->
-  <button type="button" class="btn btn-ghost btn-sm projector-exit-fab" id="btnExitProjector" hidden>✕ Keluar Fullscreen</button>
-
   <footer class="site-footer">
     <div class="container">
       <span>BCA KCU Serang — Year-End Celebration 2026</span>
@@ -461,8 +475,8 @@
           <input type="text" id="editVideoDesc" maxlength="300" placeholder="Keterangan singkat pada kartu video..." />
         </div>
         <div class="field">
-          <label for="editVideoUrl">Link Video (Google Drive / YouTube / MP4)</label>
-          <input type="text" id="editVideoUrl" maxlength="500" placeholder="https://drive.google.com/file/d/..." />
+          <label for="editVideoUrl">Link Video (MP4 Supabase / Drive / YouTube)</label>
+          <input type="text" id="editVideoUrl" maxlength="500" placeholder="https://...mp4 atau link Google Drive" />
         </div>
       </div>
       <div class="btn-group" style="justify-content: flex-end; margin-top: 16px;">
@@ -472,7 +486,7 @@
     </div>
   </div>
 
-  <!-- Modal QR Scan -->
+  <!-- Modal QR Scan (Link & Tombol Langsung ke Website) -->
   <div id="qrModal" class="modal" hidden>
     <div class="modal-card modal-sm">
       <div class="modal-header">
@@ -481,8 +495,11 @@
       </div>
       <div class="qr-wrap">
         <img id="qrImage" alt="QR Code Voting" width="260" height="260" />
-        <p class="muted-text" id="qrFallbackUrl" style="word-break: break-all;"></p>
-        <button type="button" class="btn btn-primary btn-sm" id="btnCopyQrUrl">Salin Link Voting</button>
+        <a id="qrFallbackUrl" class="qr-url-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+        <div class="qr-btn-row">
+          <a id="btnOpenQrUrl" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener noreferrer">Buka Website ↗</a>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnCopyQrUrl">Salin Link Voting</button>
+        </div>
       </div>
     </div>
   </div>
@@ -510,9 +527,9 @@
   <!-- Notifikasi Live Toast -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="./videos-data.js?v=20261221"></script>
+  <script src="./videos-data.js?v=20261222"></script>
   <script src="./backups-admin.js?v=20261221"></script>
-  <script src="./app.js?v=20261221b"></script>
+  <script src="./app.js?v=20261222"></script>
   <script src="./audit-panel.js?v=20261221"></script>
 </body>
 </html>
