@@ -1,15 +1,71 @@
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
-const ACTIVE_STATE_ID = process.env.ACTIVE_STATE_ID || 'main_2026';
+function cleanEnv(value) {
+  return String(value || '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '');
+}
+
+const ACTIVE_STATE_ID = cleanEnv(process.env.ACTIVE_STATE_ID) || 'main_2026';
 
 function getSupabaseAdmin() {
-  const url = process.env.SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = cleanEnv(process.env.SUPABASE_URL).replace(/\/+$/, '');
+  const serviceKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY);
   if (!url || !serviceKey) {
     throw new Error('SUPABASE_URL atau SUPABASE_SERVICE_ROLE_KEY belum diset di Vercel.');
   }
-  return createClient(url, serviceKey, { auth: { persistSession: false } });
+  return createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+// Info diagnosa aman (tidak menampilkan isi kunci rahasia)
+function getSafeDebugInfo() {
+  const url = cleanEnv(process.env.SUPABASE_URL).replace(/\/+$/, '');
+  const serviceKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY);
+
+  let supabaseHost = null;
+  try {
+    supabaseHost = url ? new URL(url).host : 'KOSONG';
+  } catch {
+    supabaseHost = 'FORMAT_URL_TIDAK_VALID';
+  }
+
+  let keyType = 'KOSONG';
+  let jwtRole = null;
+  let jwtRef = null;
+
+  if (serviceKey.startsWith('sb_publishable_')) {
+    keyType = 'sb_publishable (SALAH: ini key publik)';
+  } else if (serviceKey.startsWith('sb_secret_')) {
+    keyType = 'sb_secret';
+  } else if (serviceKey.startsWith('eyJ')) {
+    keyType = 'legacy_jwt';
+    try {
+      const parts = serviceKey.split('.');
+      if (parts.length === 3) {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+        const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+        jwtRole = payload?.role || null;
+        jwtRef = payload?.ref || null;
+      }
+    } catch {
+      jwtRole = 'GAGAL_BACA_JWT';
+    }
+  } else if (serviceKey) {
+    keyType = 'FORMAT_TIDAK_DIKENALI';
+  }
+
+  return {
+    activeStateId: ACTIVE_STATE_ID,
+    supabaseHost,
+    keyType,
+    jwtRole,
+    jwtRef,
+    keyLength: serviceKey.length,
+  };
 }
 
 function isAuthorizedAdmin(req) {
@@ -134,12 +190,24 @@ export default async function handler(req, res) {
       .from('voting_state')
       .select('state')
       .eq('id', ACTIVE_STATE_ID)
-      .single();
+      .maybeSingle();
 
-    if (error || !data?.state) {
+    if (error) {
+      return res.status(500).json({
+        ok: false,
+        error: `Error asli Supabase: ${error.message || 'Unknown error'}`,
+        code: error.code || null,
+        hint: error.hint || null,
+        details: error.details || null,
+        debug: getSafeDebugInfo(),
+      });
+    }
+
+    if (!data?.state) {
       return res.status(404).json({
         ok: false,
-        error: `Baris "${ACTIVE_STATE_ID}" belum ada di tabel voting_state. Jalankan supabase_setup.sql dulu.`,
+        error: `Query sukses tapi baris "${ACTIVE_STATE_ID}" menghasilkan 0 data di tabel voting_state.`,
+        debug: getSafeDebugInfo(),
       });
     }
 
