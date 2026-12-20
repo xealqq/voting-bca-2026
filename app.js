@@ -1,6 +1,7 @@
 (() => {
   const DEV_ID_KEY = 'bca_vote_2026_dev_id';
   const ADMIN_PIN_KEY = 'bca_vote_2026_admin_pin';
+  const AUDIT_PIN_KEY = 'bca_2026_audit_pin_v1';
   const POLL_INTERVAL_MS = 4000;
 
   let publicState = null;
@@ -50,15 +51,196 @@
     return `"${text.replace(/"/g, '""')}"`;
   }
 
-  function formatDateTime(isoString) {
+  function parseEpoch(raw) {
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      return raw > 1e8 && raw < 1e11 ? raw * 1000 : raw;
+    }
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) return 0;
+      if (/^\d+(\.\d+)?$/.test(trimmed)) {
+        const num = Number(trimmed);
+        return num > 1e8 && num < 1e11 ? num * 1000 : num;
+      }
+      const parsed = Date.parse(trimmed);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+    return 0;
+  }
+
+  function formatDateTime(raw) {
+    const epoch = parseEpoch(raw);
+    if (!epoch) return typeof raw === 'string' && raw.trim() ? raw.trim() : '-';
     try {
-      return new Intl.DateTimeFormat('id-ID', {
-        dateStyle: 'medium',
-        timeStyle: 'medium',
+      return `${new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
         timeZone: 'Asia/Jakarta',
-      }).format(new Date(isoString));
+      }).format(new Date(epoch))} WIB`;
     } catch {
-      return isoString || '-';
+      return String(raw || '-');
+    }
+  }
+
+  function getMediaList(state) {
+    if (!state || typeof state !== 'object') return [];
+    if (Array.isArray(state.videos) && state.videos.length > 0) return state.videos;
+    if (Array.isArray(state.candidates) && state.candidates.length > 0) return state.candidates;
+    return Array.isArray(state.videos) ? state.videos : [];
+  }
+
+  function buildMediaMap(state) {
+    const map = {};
+    const addItems = (arr) => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach((item, idx) => {
+        if (!item || typeof item !== 'object') return;
+        const id = String(item.id || `vid-${idx + 1}`);
+        const title = String(item.title || item.name || item.label || `Video ${idx + 1}`);
+        const num = String(idx + 1).padStart(2, '0');
+        if (!map[id]) {
+          map[id] = { id, title, label: `#${num} ${title}` };
+        }
+      });
+    };
+    addItems(state?.videos);
+    addItems(state?.candidates);
+    return map;
+  }
+
+  function extractUnifiedLogs(state) {
+    const mediaMap = buildMediaMap(state);
+    const votersObj =
+      state?.voters && typeof state.voters === 'object' && !Array.isArray(state.voters)
+        ? state.voters
+        : {};
+    const voterEntries = Object.entries(votersObj).filter(
+      ([, v]) => v && typeof v === 'object'
+    );
+    const auditArr = Array.isArray(state?.auditLog) ? state.auditLog : [];
+    const matchedVoterKeys = new Set();
+    const rows = [];
+
+    const inferRole = (rawRole, unit) => {
+      const r = String(rawRole || '').trim();
+      if (r) return r;
+      const u = String(unit || '').toLowerCase();
+      if (u.includes('vip') || u.includes('atasan') || u.includes('ceo')) return 'VIP';
+      return 'Peserta';
+    };
+
+    const findMatchingVoter = (devId, videoId, keyHint, epoch) => {
+      if (keyHint && votersObj[keyHint] && typeof votersObj[keyHint] === 'object') {
+        return [keyHint, votersObj[keyHint]];
+      }
+      if (devId && votersObj[devId] && typeof votersObj[devId] === 'object') {
+        return [devId, votersObj[devId]];
+      }
+      return (
+        voterEntries.find(([vk, info]) => {
+          if (matchedVoterKeys.has(vk)) return false;
+          const vDev = String(info.devId || vk.split('#')[0] || '').trim();
+          const vVid = String(info.videoId || info.candidateId || '').trim();
+          const vEpoch = parseEpoch(info.at ?? info.timestamp ?? info.ts);
+          const sameDev = devId && vDev === devId;
+          const sameVid = !videoId || !vVid || vVid === videoId;
+          const closeTime = !epoch || !vEpoch || Math.abs(epoch - vEpoch) < 15000;
+          return sameDev && sameVid && closeTime;
+        }) || null
+      );
+    };
+
+    // 1. Baca auditLog (jika ada) dan lengkapi data IP/device/role dari voters
+    auditArr.forEach((entry, idx) => {
+      if (!entry || typeof entry !== 'object') return;
+      const devId = String(entry.devId || entry.deviceId || '').trim();
+      const videoId = String(entry.videoId || entry.candidateId || '').trim();
+      const epoch = parseEpoch(entry.at ?? entry.timestamp ?? entry.time ?? entry.ts);
+      const matched = findMatchingVoter(devId, videoId, entry.voterKey, epoch);
+      if (matched) matchedVoterKeys.add(matched[0]);
+      const fb = matched ? matched[1] : {};
+
+      const finalVideoId = videoId || String(fb.videoId || fb.candidateId || '').trim();
+      const finalUnit = String(entry.unit || entry.divisi || fb.unit || '-').trim();
+      const rawTime = entry.at ?? entry.timestamp ?? entry.time ?? entry.ts ?? fb.at ?? fb.timestamp ?? fb.ts ?? 0;
+
+      rows.push({
+        source: 'auditLog',
+        canDelete: Boolean(entry.id),
+        id: String(entry.id || `log-${idx}`),
+        voterKey: matched ? matched[0] : '',
+        name: String(entry.name || entry.nama || fb.name || '-').trim(),
+        role: inferRole(entry.role || fb.role, finalUnit),
+        unit: finalUnit,
+        videoId: finalVideoId,
+        videoTitle:
+          (finalVideoId && mediaMap[finalVideoId]?.title) ||
+          String(entry.videoTitle || entry.choice || fb.videoTitle || finalVideoId || '-'),
+        videoLabel:
+          (finalVideoId && mediaMap[finalVideoId]?.label) ||
+          String(entry.videoTitle || entry.choice || fb.videoTitle || finalVideoId || '-'),
+        rawTime,
+        epoch: parseEpoch(rawTime),
+        deviceInfo: String(entry.deviceInfo || entry.device || fb.deviceInfo || '-').trim(),
+        devId: devId || String(fb.devId || '-').trim(),
+        ip: String(entry.ip || fb.ip || '-').trim(),
+      });
+    });
+
+    // 2. SELALU baca voters yang belum tercakup di auditLog (termasuk saat auditLog = [])
+    voterEntries.forEach(([entryKey, info]) => {
+      if (matchedVoterKeys.has(entryKey)) return;
+      const devId = String(info.devId || entryKey.split('#')[0] || entryKey).trim();
+      const videoId = String(info.videoId || info.candidateId || '').trim();
+      const unit = String(info.unit || info.divisi || '-').trim();
+      const rawTime = info.at ?? info.timestamp ?? info.time ?? info.ts ?? 0;
+
+      rows.push({
+        source: 'voters',
+        canDelete: false,
+        id: '',
+        voterKey: entryKey,
+        name: String(info.name || info.nama || '-').trim(),
+        role: inferRole(info.role, unit),
+        unit,
+        videoId,
+        videoTitle:
+          (videoId && mediaMap[videoId]?.title) ||
+          String(info.videoTitle || info.choice || videoId || '-'),
+        videoLabel:
+          (videoId && mediaMap[videoId]?.label) ||
+          String(info.videoTitle || info.choice || videoId || '-'),
+        rawTime,
+        epoch: parseEpoch(rawTime),
+        deviceInfo: String(info.deviceInfo || info.device || '-').trim(),
+        devId: devId || '-',
+        ip: String(info.ip || '-').trim(),
+      });
+    });
+
+    rows.sort((a, b) => b.epoch - a.epoch);
+    return rows;
+  }
+
+  function clearAdminStorage() {
+    try {
+      sessionStorage.removeItem(ADMIN_PIN_KEY);
+      sessionStorage.removeItem(AUDIT_PIN_KEY);
+    } catch {
+      // abaikan
+    }
+  }
+
+  function saveAdminStorage(pin) {
+    try {
+      sessionStorage.setItem(ADMIN_PIN_KEY, pin);
+      sessionStorage.setItem(AUDIT_PIN_KEY, pin);
+    } catch {
+      // abaikan
     }
   }
 
@@ -71,7 +253,7 @@
     container.appendChild(el);
     setTimeout(() => {
       el.remove();
-    }, 3600);
+    }, 3800);
   }
 
   function switchTab(tabName) {
@@ -158,7 +340,6 @@
   function processLiveFeedToasts(feed) {
     if (!Array.isArray(feed)) return;
     if (!initialLoadDone) {
-      // Pada muat halaman pertama: catat saja tanpa memunculkan pop-up!
       feed.forEach((item) => {
         if (item.id) seenFeedIds.add(item.id);
       });
@@ -176,7 +357,6 @@
         showToast(`${item.maskedName}${unitPart} baru saja memilih!`);
       });
 
-    // Pastikan semua ID tetap tercatat
     feed.forEach((item) => {
       if (item.id) seenFeedIds.add(item.id);
     });
@@ -200,7 +380,9 @@
     const submitBtn = document.getElementById('btnSubmitVote');
     const selectedBanner = document.getElementById('selectedVideoBanner');
 
-    const isCountingDown = Boolean(state.isOpen && state.openAt && new Date(state.openAt).getTime() > estimatedServerNowMs());
+    const isCountingDown = Boolean(
+      state.isOpen && state.openAt && new Date(state.openAt).getTime() > estimatedServerNowMs()
+    );
 
     closedNotice.hidden = state.isOpen;
     countdownNotice.hidden = !isCountingDown;
@@ -217,7 +399,7 @@
       dock.hidden = activeTab !== 'vote' || !state.isOpen || state.hasVoted;
     }
 
-    const videos = Array.isArray(state.videos) ? state.videos : [];
+    const videos = getMediaList(state);
     const query = (document.getElementById('searchVideoInput')?.value || '').trim().toLowerCase();
     const filtered = query
       ? videos.filter((v) => `${v.title} ${v.team}`.toLowerCase().includes(query))
@@ -225,7 +407,8 @@
 
     const grid = document.getElementById('videoGrid');
     if (videos.length === 0) {
-      grid.innerHTML = '<div class="card empty-state">Belum ada video kandidat di sesi ini. Admin dapat mengisi dari tab Admin Panitia.</div>';
+      grid.innerHTML =
+        '<div class="card empty-state">Belum ada video kandidat di sesi ini. Admin dapat mengisi dari tab Admin Panitia.</div>';
       selectedVideoId = null;
       selectedBanner.textContent = 'Belum ada video dipilih';
       submitBtn.disabled = true;
@@ -240,9 +423,10 @@
       .map((v) => {
         const originalIdx = videos.findIndex((x) => x.id === v.id) + 1;
         const isSelected = selectedVideoId === v.id;
-        const driveId = v.driveId || window.VideoHelpers?.extractDriveId(v.driveUrl) || '';
+        const rawLink = v.driveUrl || v.url || '';
+        const driveId = v.driveId || window.VideoHelpers?.extractDriveId(rawLink) || '';
         const previewUrl = window.VideoHelpers?.toDrivePreviewUrl(driveId) || '';
-        const viewUrl = window.VideoHelpers?.toDriveViewUrl(driveId, v.driveUrl) || '';
+        const viewUrl = window.VideoHelpers?.toDriveViewUrl(driveId, rawLink) || '';
         const isOpened = openedVideoIds.has(v.id);
 
         const mediaHtml = previewUrl
@@ -301,7 +485,7 @@
     document.getElementById('qcSessionLabel').textContent = `Live Quick Count — ${state.activeSessionLabel || ''}`;
     document.getElementById('qcTotalVotes').textContent = `${state.totalVotes || 0} Suara`;
 
-    const videos = [...(state.videos || [])].sort((a, b) => Number(b.votes || 0) - Number(a.votes || 0));
+    const videos = [...getMediaList(state)].sort((a, b) => Number(b.votes || 0) - Number(a.votes || 0));
     const total = Number(state.totalVotes || 0);
     const listEl = document.getElementById('qcList');
 
@@ -343,7 +527,7 @@
       ? 'Pengumuman Best Video'
       : `Podium Pemenang — ${state.activeSessionLabel || ''}`;
 
-    const ranked = [...(state.videos || [])].sort((a, b) => Number(b.votes || 0) - Number(a.votes || 0));
+    const ranked = [...getMediaList(state)].sort((a, b) => Number(b.votes || 0) - Number(a.votes || 0));
     const total = Number(state.totalVotes || 0);
     const podiumEl = document.getElementById('podiumContainer');
 
@@ -356,7 +540,13 @@
         if (!item) return '';
         const rankNum = idx + 1;
         const isShown = isBestVideo ? revealStep >= 1 : revealStep >= 4 - rankNum;
-        const badgeLabel = isBestVideo ? '🏆 BEST VIDEO' : rankNum === 1 ? '🥇 JUARA 1' : rankNum === 2 ? '🥈 JUARA 2' : '🥉 JUARA 3';
+        const badgeLabel = isBestVideo
+          ? '🏆 BEST VIDEO'
+          : rankNum === 1
+          ? '🥇 JUARA 1'
+          : rankNum === 2
+          ? '🥈 JUARA 2'
+          : '🥉 JUARA 3';
         const score = Number(item.votes || 0);
         const pct = total > 0 ? ((score / total) * 100).toFixed(1) : '0.0';
 
@@ -378,7 +568,8 @@
         const rankNum = idx + 1;
         const score = Number(item.votes || 0);
         const pct = total > 0 ? ((score / total) * 100).toFixed(1) : '0.0';
-        const isHiddenRow = rankNum <= (isBestVideo ? 1 : 3) && !(isBestVideo ? revealStep >= 1 : revealStep >= 4 - rankNum);
+        const isHiddenRow =
+          rankNum <= (isBestVideo ? 1 : 3) && !(isBestVideo ? revealStep >= 1 : revealStep >= 4 - rankNum);
         return `
           <tr>
             <td>#${rankNum}</td>
@@ -401,11 +592,14 @@
     dashboard.hidden = !isLoggedIn;
     if (!isLoggedIn) return;
 
-    const totalVotes = (adminState.videos || []).reduce((sum, v) => sum + Number(v.votes || 0), 0);
+    const videos = getMediaList(adminState);
+    const totalVotes = videos.reduce((sum, v) => sum + Number(v.votes || 0), 0);
+    const logs = extractUnifiedLogs(adminState);
+
     document.getElementById('adminStatusSummary').textContent =
       `Sesi: ${adminState.activeSessionLabel} (${adminState.activeSession}) • Voting: ${adminState.isOpen ? 'DIBUKA' : 'DITUTUP'} • ` +
       `Quick Count: ${adminState.showQuickCount ? 'TAMPIL' : 'TERSEMBUNYI'} • Pemenang: ${adminState.showWinnerReveal ? 'TAMPIL' : 'TERSEMBUNYI'} • ` +
-      `${(adminState.videos || []).length} video • ${totalVotes} suara`;
+      `${videos.length} video • ${totalVotes} suara • ${logs.length} log`;
 
     document.getElementById('btnToggleOpen').textContent = adminState.isOpen ? 'Tutup Voting' : 'Buka Voting Langsung';
     document.getElementById('btnToggleQc').textContent = adminState.showQuickCount ? 'Sembunyikan Quick Count' : 'Tampilkan Quick Count';
@@ -416,50 +610,70 @@
     if (document.activeElement !== keyInput) keyInput.value = adminState.activeSession || '';
     if (document.activeElement !== labelInput) labelInput.value = adminState.activeSessionLabel || '';
 
-    document.getElementById('adminVideoCount').textContent = String((adminState.videos || []).length);
+    document.getElementById('adminVideoCount').textContent = String(videos.length);
 
     renderLiveAuditLog();
   }
 
   function renderLiveAuditLog() {
     const tbody = document.getElementById('liveAuditBody');
+    const countEl = document.getElementById('liveAuditCount');
     if (!tbody || !adminState) return;
 
     const q = (document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
-    const audit = Array.isArray(adminState.auditLog) ? [...adminState.auditLog].reverse() : [];
+    const allLogs = extractUnifiedLogs(adminState);
     const filtered = q
-      ? audit.filter((a) => `${a.name} ${a.unit} ${a.videoTitle} ${a.devId}`.toLowerCase().includes(q))
-      : audit;
+      ? allLogs.filter((a) =>
+          `${a.name} ${a.role} ${a.unit} ${a.videoTitle} ${a.videoLabel} ${a.deviceInfo} ${a.devId} ${a.ip}`
+            .toLowerCase()
+            .includes(q)
+        )
+      : allLogs;
+
+    if (countEl) {
+      countEl.textContent = `Menampilkan ${filtered.length} dari ${allLogs.length} bukti suara (lengkap Role/VIP, Waktu WIB, Perangkat & IP Address).`;
+    }
 
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="text-center muted-text">Belum ada suara pada sesi aktif ini.</td></tr>';
+      tbody.innerHTML =
+        `<tr><td colspan="10" class="text-center muted-text">${allLogs.length === 0 ? 'Belum ada suara pada sesi aktif ini.' : 'Tidak ada data yang cocok dengan pencarian.'}</td></tr>`;
       return;
     }
 
     tbody.innerHTML = filtered
-      .map(
-        (a, idx) => `
-        <tr>
-          <td>${idx + 1}</td>
-          <td>${escapeHtml(a.name || '-')}</td>
-          <td>${escapeHtml(a.unit || '-')}</td>
-          <td>${escapeHtml(a.videoTitle || a.videoId || '-')}</td>
-          <td><small>${escapeHtml(formatDateTime(a.at))}</small></td>
-          <td><small class="muted-text">${escapeHtml(String(a.devId || '').slice(0, 12))}</small></td>
-          <td>
-            <button type="button" class="btn btn-danger btn-sm" data-del-vote="${escapeHtml(a.id)}">Hapus</button>
-          </td>
-        </tr>`
-      )
+      .map((a, idx) => {
+        const isVip = String(a.role || '').toUpperCase().includes('VIP');
+        const roleHtml = isVip
+          ? '<span class="bk-badge bk-badge-auto" style="margin-left:0;">👑 VIP</span>'
+          : `<span class="muted-text">${escapeHtml(a.role || 'Peserta')}</span>`;
+        const shortDev = a.devId.length > 12 ? `${a.devId.slice(0, 12)}…` : a.devId;
+        const actionHtml = a.canDelete
+          ? `<button type="button" class="btn btn-danger btn-sm" data-del-vote="${escapeHtml(a.id)}">Hapus</button>`
+          : '<span class="bk-badge bk-badge-main" style="margin-left:0;" title="Data log lama (terproteksi dari hapus tidak sengaja)">Arsip</span>';
+
+        return `
+          <tr>
+            <td>${idx + 1}</td>
+            <td><strong>${escapeHtml(a.name)}</strong></td>
+            <td>${roleHtml}</td>
+            <td>${escapeHtml(a.unit)}</td>
+            <td>${escapeHtml(a.videoLabel)}</td>
+            <td><small>${escapeHtml(formatDateTime(a.rawTime))}</small></td>
+            <td><small class="muted-text">${escapeHtml(a.deviceInfo)}</small></td>
+            <td><small class="muted-text" title="${escapeHtml(a.devId)}">${escapeHtml(shortDev)}</small></td>
+            <td><small><code>${escapeHtml(a.ip)}</code></small></td>
+            <td>${actionHtml}</td>
+          </tr>`;
+      })
       .join('');
   }
 
   async function fetchPublicState() {
     const devId = getDeviceId();
     const res = await fetch(`/api/vote?devId=${encodeURIComponent(devId)}`, { cache: 'no-store' });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
-      throw new Error(data.error || 'Gagal memuat status voting.');
+      throw new Error(data.error || `Gagal memuat status voting (HTTP ${res.status}).`);
     }
 
     updateServerClockOffset(data.serverTime);
@@ -483,17 +697,17 @@
       if (res.status === 401) {
         adminPin = '';
         adminState = null;
-        sessionStorage.removeItem(ADMIN_PIN_KEY);
+        clearAdminStorage();
         renderAdminDashboard();
       }
-      throw new Error(data.error || 'Gagal memuat panel admin.');
+      throw new Error(data.error || `Gagal memuat panel admin (HTTP ${res.status}).`);
     }
     adminState = data.state;
     renderAdminDashboard();
   }
 
   async function adminMutate(subAction, payload = {}) {
-    if (!adminPin) throw new Error('PIN Admin belum diisi.');
+    if (!adminPin) throw new Error('PIN Admin belum diisi. Silakan keluar lalu login ulang.');
     const res = await fetch('/api/vote', {
       method: 'POST',
       headers: {
@@ -505,7 +719,15 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
-      throw new Error(data.error || 'Gagal memperbarui state admin.');
+      if (res.status === 401) {
+        adminPin = '';
+        adminState = null;
+        clearAdminStorage();
+        renderAdminDashboard();
+        const msgEl = document.getElementById('adminLoginMsg');
+        if (msgEl) msgEl.textContent = data.error || 'Sesi PIN Admin tidak valid. Silakan login ulang.';
+      }
+      throw new Error(data.error || `Gagal memperbarui state admin (HTTP ${res.status}).`);
     }
     adminState = data.state;
     renderAdminDashboard();
@@ -529,7 +751,7 @@
       return;
     }
 
-    const picked = (publicState?.videos || []).find((v) => v.id === selectedVideoId);
+    const picked = getMediaList(publicState).find((v) => v.id === selectedVideoId);
     if (!confirm(`Kirim 1 hak suara kamu untuk:\n"${picked?.title || 'Video'}"\n\nSuara tidak bisa diubah setelah dikirim.`)) {
       return;
     }
@@ -568,22 +790,37 @@
 
   function exportLiveCsv() {
     if (!adminState) return;
-    const videos = [...(adminState.videos || [])].sort((a, b) => Number(b.votes || 0) - Number(a.votes || 0));
-    const audit = Array.isArray(adminState.auditLog) ? adminState.auditLog : [];
+    const videos = [...getMediaList(adminState)].sort((a, b) => Number(b.votes || 0) - Number(a.votes || 0));
+    const logs = extractUnifiedLogs(adminState);
     const lines = [
-      ['SESI AKTIF', adminState.activeSessionLabel, adminState.activeSession, formatDateTime(new Date().toISOString())].map(csvCell).join(','),
+      ['SESI AKTIF', adminState.activeSessionLabel, adminState.activeSession, formatDateTime(Date.now())].map(csvCell).join(','),
       '',
       ['RANK', 'VIDEO', 'TIM / UNIT', 'TOTAL SUARA'].map(csvCell).join(','),
       ...videos.map((v, i) => [i + 1, v.title, v.team || '-', Number(v.votes || 0)].map(csvCell).join(',')),
       '',
-      ['NO', 'NAMA', 'UNIT', 'PILIHAN VIDEO', 'WAKTU', 'DEVICE_ID'].map(csvCell).join(','),
-      ...audit.map((a, i) => [i + 1, a.name, a.unit, a.videoTitle, a.at, a.devId].map(csvCell).join(',')),
+      ['NO', 'WAKTU_WIB', 'NAMA', 'ROLE', 'UNIT', 'PILIHAN_VIDEO', 'PERANGKAT_OS', 'DEVICE_ID', 'IP_ADDRESS', 'SUMBER_DATA'].map(csvCell).join(','),
+      ...logs.map((a, i) =>
+        [
+          i + 1,
+          formatDateTime(a.rawTime),
+          a.name,
+          a.role,
+          a.unit,
+          a.videoLabel,
+          a.deviceInfo,
+          a.devId,
+          a.ip,
+          a.source,
+        ]
+          .map(csvCell)
+          .join(',')
+      ),
     ];
     const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `live-voting-${adminState.activeSession || 'session'}.csv`;
+    a.download = `live-voting-log-${adminState.activeSession || 'session'}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -669,31 +906,50 @@
       if (publicState) renderWinnersTab(publicState);
     });
 
-    // Admin Login / Logout
+    // Admin Login / Logout (terisolasi dari error tabel voting_backups!)
     document.getElementById('btnAdminLogin')?.addEventListener('click', async () => {
-      const pin = document.getElementById('adminPinInput').value.trim();
+      const pinInput = document.getElementById('adminPinInput');
+      const pin = pinInput.value.trim();
       const msgEl = document.getElementById('adminLoginMsg');
       msgEl.textContent = '';
       if (!pin) {
         msgEl.textContent = 'PIN Admin wajib diisi.';
         return;
       }
+
       adminPin = pin;
       try {
         await fetchAdminState();
-        sessionStorage.setItem(ADMIN_PIN_KEY, pin);
-        document.getElementById('adminPinInput').value = '';
-        await window.BackupAdmin?.loadList();
       } catch (err) {
         adminPin = '';
+        adminState = null;
+        clearAdminStorage();
+        renderAdminDashboard();
         msgEl.textContent = err.message;
+        return;
+      }
+
+      saveAdminStorage(pin);
+      pinInput.value = '';
+
+      // Load daftar backup secara terpisah agar error permission tidak mereset PIN admin!
+      try {
+        await window.BackupAdmin?.loadList();
+      } catch {
+        showToast('Login Admin berhasil, namun daftar backup masih bermasalah. Cek pesan di panel Backup.');
+      }
+    });
+
+    document.getElementById('adminPinInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        document.getElementById('btnAdminLogin')?.click();
       }
     });
 
     document.getElementById('btnAdminLogout')?.addEventListener('click', () => {
       adminPin = '';
       adminState = null;
-      sessionStorage.removeItem(ADMIN_PIN_KEY);
+      clearAdminStorage();
       renderAdminDashboard();
     });
 
@@ -738,7 +994,7 @@
 
     // Kelola Daftar Video
     document.getElementById('btnLoadCurrentVideosToBox')?.addEventListener('click', () => {
-      const text = window.VideoHelpers?.formatVideosToBulkText(adminState?.videos || []) || '';
+      const text = window.VideoHelpers?.formatVideosToBulkText(getMediaList(adminState)) || '';
       document.getElementById('adminVideosBulkInput').value = text;
     });
 
@@ -749,8 +1005,9 @@
         alert('Isi minimal 1 baris video dengan format: Judul | Link Drive | Tim');
         return;
       }
-      const existingById = new Map((adminState?.videos || []).map((v) => [v.id, v]));
-      const existingByTitle = new Map((adminState?.videos || []).map((v) => [String(v.title).toLowerCase(), v]));
+      const currentList = getMediaList(adminState);
+      const existingById = new Map(currentList.map((v) => [v.id, v]));
+      const existingByTitle = new Map(currentList.map((v) => [String(v.title).toLowerCase(), v]));
       const merged = parsed.map((v) => {
         const old = existingById.get(v.id) || existingByTitle.get(v.title.toLowerCase());
         return { ...v, votes: old ? Number(old.votes || 0) : 0 };
@@ -809,9 +1066,10 @@
     }
 
     if (adminPin) {
+      saveAdminStorage(adminPin);
       try {
         await fetchAdminState();
-        await window.BackupAdmin?.loadList();
+        await window.BackupAdmin?.loadList().catch(() => {});
       } catch {
         // biarkan tampil form login
       }
