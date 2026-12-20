@@ -1,10 +1,16 @@
 (() => {
   const DRIVE_ID_REGEX = /^[a-zA-Z0-9_-]{10,80}$/;
+  const YOUTUBE_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
+
+  function isSafeHttpUrl(url) {
+    return /^https?:\/\//i.test(String(url || '').trim());
+  }
 
   function extractDriveId(input) {
     const raw = String(input || '').trim();
     if (!raw) return '';
-    if (DRIVE_ID_REGEX.test(raw)) return raw;
+    if (DRIVE_ID_REGEX.test(raw) && !YOUTUBE_ID_REGEX.test(raw)) return raw;
+    if (/youtube\.com|youtu\.be/i.test(raw)) return '';
 
     const patterns = [
       /\/file\/d\/([a-zA-Z0-9_-]+)/i,
@@ -18,6 +24,31 @@
       }
     }
     return '';
+  }
+
+  function extractYouTubeId(input) {
+    const raw = String(input || '').trim();
+    if (!raw) return '';
+    if (!/youtube\.com|youtu\.be/i.test(raw)) return '';
+
+    const patterns = [
+      /youtu\.be\/([a-zA-Z0-9_-]{11})/i,
+      /youtube\.com\/watch\?.*v=([a-zA-Z0-9_-]{11})/i,
+      /youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/i,
+      /youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/i,
+    ];
+    for (const pattern of patterns) {
+      const match = raw.match(pattern);
+      if (match && match[1] && YOUTUBE_ID_REGEX.test(match[1])) {
+        return match[1];
+      }
+    }
+    return '';
+  }
+
+  function isDirectVideoUrl(input) {
+    const raw = String(input || '').trim();
+    return isSafeHttpUrl(raw) && /\.(mp4|webm|ogg)(\?|#|$)/i.test(raw);
   }
 
   function isValidDriveId(id) {
@@ -34,14 +65,60 @@
     if (isValidDriveId(driveId)) {
       return `https://drive.google.com/file/d/${encodeURIComponent(driveId)}/view`;
     }
-    return /^https?:\/\//i.test(String(fallbackUrl || '').trim())
-      ? String(fallbackUrl).trim()
-      : '';
+    return isSafeHttpUrl(fallbackUrl) ? String(fallbackUrl).trim() : '';
+  }
+
+  function getVideoEmbedInfo(rawUrl = '', driveIdHint = '') {
+    const url = String(rawUrl || '').trim();
+    const ytId = extractYouTubeId(url);
+    if (ytId) {
+      return {
+        type: 'youtube',
+        embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?rel=0`,
+        externalUrl: isSafeHttpUrl(url) ? url : `https://youtu.be/${ytId}`,
+        buttonLabel: 'Buka YouTube',
+      };
+    }
+
+    if (isDirectVideoUrl(url)) {
+      return {
+        type: 'mp4',
+        embedUrl: url,
+        externalUrl: url,
+        buttonLabel: 'Buka Video',
+      };
+    }
+
+    const driveId = isValidDriveId(driveIdHint) ? String(driveIdHint).trim() : extractDriveId(url);
+    if (driveId) {
+      return {
+        type: 'drive',
+        embedUrl: toDrivePreviewUrl(driveId),
+        externalUrl: toDriveViewUrl(driveId, url),
+        buttonLabel: 'Buka Drive',
+      };
+    }
+
+    if (isSafeHttpUrl(url)) {
+      return {
+        type: 'external',
+        embedUrl: '',
+        externalUrl: url,
+        buttonLabel: 'Buka Link',
+      };
+    }
+
+    return {
+      type: 'none',
+      embedUrl: '',
+      externalUrl: '',
+      buttonLabel: '',
+    };
   }
 
   /**
    * Format per baris:
-   * Judul Video | Link Google Drive atau File ID | Nama Tim/Unit (opsional)
+   * Judul Video | Link Drive/YouTube/MP4 | Nama Tim/Unit (opsional) | Label Atas (opsional) | Deskripsi (opsional)
    */
   function parseVideoBulkText(text) {
     const lines = String(text || '')
@@ -51,20 +128,26 @@
 
     return lines.map((line, index) => {
       const parts = line.split('|').map((p) => p.trim());
-      const title = parts[0] || `Video ${index + 1}`;
-      const rawUrl = parts[1] || '';
-      const team = parts[2] || '';
+      const title = parts[0] ?? '';
+      const rawUrl = parts[1] ?? '';
+      const team = parts[2] ?? '';
+      const hasLabel = parts.length >= 4;
+      const label = hasLabel ? parts[3] : undefined;
+      const description = parts[4] ?? '';
       const driveId = extractDriveId(rawUrl);
       const driveUrl = rawUrl || (driveId ? toDriveViewUrl(driveId) : '');
 
-      return {
+      const obj = {
         id: `vid-${index + 1}`,
         title,
         team,
         driveUrl,
         driveId,
+        description,
         votes: 0,
       };
+      if (hasLabel) obj.label = label;
+      return obj;
     });
   }
 
@@ -72,9 +155,14 @@
     if (!Array.isArray(videos)) return '';
     return videos
       .map((v) => {
-        const title = String(v.title || '').trim();
+        const title = String(v.title ?? '').trim();
         const url = String(v.driveUrl || v.url || v.driveId || '').trim();
-        const team = String(v.team || '').trim();
+        const team = String(v.team ?? '').trim();
+        const hasLabel = Object.prototype.hasOwnProperty.call(v, 'label');
+        const label = hasLabel ? String(v.label ?? '').trim() : '';
+        const description = String(v.description ?? '').trim();
+        if (description) return `${title} | ${url} | ${team} | ${label} | ${description}`;
+        if (hasLabel) return `${title} | ${url} | ${team} | ${label}`;
         return team ? `${title} | ${url} | ${team}` : `${title} | ${url}`;
       })
       .join('\n');
@@ -82,9 +170,12 @@
 
   window.VideoHelpers = {
     extractDriveId,
+    extractYouTubeId,
     isValidDriveId,
+    isSafeHttpUrl,
     toDrivePreviewUrl,
     toDriveViewUrl,
+    getVideoEmbedInfo,
     parseVideoBulkText,
     formatVideosToBulkText,
   };
