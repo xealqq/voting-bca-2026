@@ -230,37 +230,42 @@ function buildPublicPayload(state, devId) {
   const totalVotes = rawVideos.reduce((sum, v) => sum + (Number(v?.votes) || 0), 0);
   const voterRecord = findVoterRecord(voters, devId);
 
-  const videos = rawVideos.map((v, idx) => {
-    const item = {
-      id: v.id || `vid-${idx + 1}`,
-      title: String(v.title ?? ''),
-      team: String(v.team ?? ''),
-      description: String(v.description ?? ''),
-      driveUrl: videosHidden ? '' : String(v.driveUrl || v.url || ''),
-      driveId: videosHidden ? '' : String(v.driveId || ''),
-      votes: canSeeScores ? Number(v.votes || 0) : null,
-    };
-    if (Object.prototype.hasOwnProperty.call(v, 'label')) {
-      item.label = String(v.label ?? '');
-    }
-    return item;
-  });
+  // Saat akses video ditutup Admin, publik menerima daftar kosong agar judul & link tidak bocor
+  const videos = videosHidden
+    ? []
+    : rawVideos.map((v, idx) => {
+        const item = {
+          id: v.id || `vid-${idx + 1}`,
+          title: String(v.title ?? ''),
+          team: String(v.team ?? ''),
+          description: String(v.description ?? ''),
+          driveUrl: String(v.driveUrl || v.url || ''),
+          driveId: String(v.driveId || ''),
+          votes: canSeeScores ? Number(v.votes || 0) : null,
+        };
+        if (Object.prototype.hasOwnProperty.call(v, 'label')) {
+          item.label = String(v.label ?? '');
+        }
+        return item;
+      });
 
   const chosenId = voterRecord?.videoId || voterRecord?.candidateId || '';
-  const chosenObj = chosenId ? videos.find((v) => v.id === chosenId) : null;
+  const chosenObj = chosenId ? rawVideos.find((v) => v.id === chosenId) : null;
   const votedForTitle =
     voterRecord?.videoTitle ||
     (chosenObj ? chosenObj.title || chosenObj.label || chosenObj.team || chosenId : null);
 
-  const recentFeed = auditLog
-    .slice(-8)
-    .reverse()
-    .map((entry) => ({
-      id: entry.id || `${entry.at || ''}-${entry.unit || ''}`,
-      maskedName: maskName(entry.name || entry.nama),
-      unit: String(entry.unit || entry.divisi || '').trim(),
-      at: entry.at || entry.timestamp || null,
-    }));
+  const recentFeed = videosHidden
+    ? []
+    : auditLog
+        .slice(-8)
+        .reverse()
+        .map((entry) => ({
+          id: entry.id || `${entry.at || ''}-${entry.unit || ''}`,
+          maskedName: maskName(entry.name || entry.nama),
+          unit: String(entry.unit || entry.divisi || '').trim(),
+          at: entry.at || entry.timestamp || null,
+        }));
 
   return {
     ok: true,
@@ -376,7 +381,6 @@ export default async function handler(req, res) {
         });
       }
 
-      // Cek apakah akses video sedang ditutup sementara oleh Admin
       const current = await readActiveState(supabase);
       if (current.state?.videosHidden) {
         return res.status(403).json({
@@ -407,7 +411,6 @@ export default async function handler(req, res) {
         });
       }
 
-      // Simpan IP & Perangkat/OS secara non-blocking agar vote tetap sukses
       const { error: metaError } = await supabase.rpc('attach_vote_meta', {
         p_active_id: ACTIVE_STATE_ID,
         p_dev_id: devId,
@@ -429,8 +432,6 @@ export default async function handler(req, res) {
 
       const subAction = String(body.subAction || '').trim();
       const payload = body.payload && typeof body.payload === 'object' ? { ...body.payload } : {};
-
-      // === AKSI LANGSUNG VIA SERVICE_ROLE (tanpa butuh ubah SQL RPC) ===
 
       if (subAction === 'toggle_videos_hidden') {
         const loaded = await readActiveState(supabase);
@@ -517,7 +518,7 @@ export default async function handler(req, res) {
           driveUrl: rawUrl,
           driveId: extractDriveIdServer(rawUrl),
           description: payload.description !== undefined ? payload.description : existing.description ?? '',
-          votes: Math.max(0, Number(existing.votes || 0)), // Skor tetap utuh!
+          votes: Math.max(0, Number(existing.votes || 0)),
         };
         if (Object.prototype.hasOwnProperty.call(payload, 'label')) {
           merged.label = payload.label ?? '';
@@ -755,7 +756,6 @@ export default async function handler(req, res) {
         });
       }
 
-      // === AKSI STANDAR YANG SUDAH BERJALAN VIA RPC ===
       const { data, error } = await supabase.rpc('admin_mutate_atomic', {
         p_active_id: ACTIVE_STATE_ID,
         p_action: subAction,
