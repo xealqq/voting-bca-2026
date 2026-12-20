@@ -903,6 +903,39 @@ body.projector-mode .qc-bar-track {
 
 /* ===== TAMBAHAN FITUR BARU (TETAP MENGIKUTI TEMA SAAT INI) ===== */
 
+/* Logo BCA di sebelah kiri judul header (klik 3x rahasia ke Admin) */
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.brand-bca-logo {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  filter: drop-shadow(0 4px 12px rgba(0, 91, 170, 0.3));
+}
+
+.brand-bca-logo svg,
+.brand-bca-logo img {
+  display: block;
+  height: 44px;
+  width: auto;
+}
+
+@media (max-width: 600px) {
+  .brand-bca-logo svg,
+  .brand-bca-logo img {
+    height: 36px;
+  }
+}
+
 .btn-gold {
   background: linear-gradient(90deg, #f59e0b, var(--gold));
   color: #161004;
@@ -919,38 +952,29 @@ body.projector-mode .qc-bar-track {
   color: var(--muted);
 }
 
-/* Bilik Voting: Frame -> Pilih Video Ini (center) -> Buka Drive -> Deskripsi bawah */
-.video-frame-wrap video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: #000;
-  object-fit: contain;
+/* Banner khusus Pratinjau Admin (tersembunyi dari pengunjung reguler) */
+.admin-preview-banner {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px dashed rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
-.video-card-actions-stack {
+/* Bilik Voting: Deskripsi di ATAS, Frame di tengah, Pilih Video Ini di CENTER bawah */
+.video-card-head {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 8px;
-  margin-top: 2px;
 }
 
-.video-card-actions-stack .btn-pick {
-  width: 100%;
-  max-width: 240px;
-}
-
-.video-card-actions-stack .btn-open-drive {
-  min-width: 132px;
-}
-
-.video-meta-below {
-  text-align: center;
-  padding-top: 8px;
-  margin-top: 2px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+.video-card-meta {
+  min-width: 0;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -961,6 +985,77 @@ body.projector-mode .qc-bar-track {
   color: var(--muted);
   margin-top: 2px;
   line-height: 1.4;
+}
+
+.drive-corner-link {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  opacity: 0.72;
+  transition: opacity 0.18s ease, color 0.18s ease;
+}
+
+.drive-corner-link:hover {
+  opacity: 1;
+  color: var(--cyan);
+}
+
+.video-frame-wrap video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  object-fit: contain;
+}
+
+.video-pick-center {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.video-pick-center .btn-pick {
+  width: 100%;
+  max-width: 240px;
+}
+
+/* Mode Proyektor / Fullscreen di semua tab */
+body.projector-mode .site-header,
+body.projector-mode .nav-bar,
+body.projector-mode .site-footer {
+  display: none !important;
+}
+
+body.projector-mode .main-content {
+  max-width: 100%;
+  width: 100%;
+  padding: 24px 36px 40px;
+  min-height: 100vh;
+}
+
+.projector-exit-fab {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 205;
+  background: rgba(12, 10, 32, 0.75);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
+
+.projector-exit-fab:hover {
+  opacity: 1;
+}
+
+.projector-exit-fab[hidden] {
+  display: none !important;
 }
 
 /* Admin: Form Tambah Video & List Edit/Hapus */
