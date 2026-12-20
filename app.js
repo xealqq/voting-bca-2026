@@ -11,6 +11,10 @@
   let adminPin = sessionStorage.getItem(ADMIN_PIN_KEY) || '';
   let serverOffsetMs = 0;
 
+  // Klik 3x rahasia pada logo BCA
+  let secretClickCount = 0;
+  let secretClickTimer = null;
+
   // Mencegah pop-up toast saat halaman baru pertama dibuka
   let initialLoadDone = false;
   const seenFeedIds = new Set();
@@ -33,6 +37,15 @@
 
   // Cache iframe yang sudah dibuka agar HP tidak berat
   const openedVideoIds = new Set();
+
+  function isAdminLoggedIn() {
+    return Boolean(adminPin && adminState);
+  }
+
+  function syncAdminNavVisibility() {
+    const btn = document.getElementById('navAdminTabBtn');
+    if (btn) btn.hidden = !isAdminLoggedIn();
+  }
 
   function getDeviceId() {
     let id = localStorage.getItem(DEV_ID_KEY);
@@ -100,6 +113,31 @@
     if (Array.isArray(state.videos) && state.videos.length > 0) return state.videos;
     if (Array.isArray(state.candidates) && state.candidates.length > 0) return state.candidates;
     return Array.isArray(state.videos) ? state.videos : [];
+  }
+
+  // Jika login Admin, seluruh tab menampilkan pratinjau penuh dari adminState (termasuk yang dikunci/hidden)
+  function getViewState() {
+    if (isAdminLoggedIn()) {
+      const rawVideos = getMediaList(adminState);
+      const totalVotes = rawVideos.reduce((sum, v) => sum + (Number(v?.votes) || 0), 0);
+      return {
+        isAdminPreview: true,
+        activeSession: adminState.activeSession || 'final_top5_2026',
+        activeSessionLabel: adminState.activeSessionLabel || 'Final Top 5',
+        isOpen: Boolean(adminState.isOpen),
+        videosHidden: Boolean(adminState.videosHidden),
+        showQuickCount: Boolean(adminState.showQuickCount),
+        showWinnerReveal: Boolean(adminState.showWinnerReveal),
+        countdownSeconds: Number(adminState.countdownSeconds || 5),
+        countdownStartedAt: adminState.countdownStartedAt || null,
+        openAt: adminState.openAt || null,
+        totalVotes,
+        videos: rawVideos,
+        hasVoted: Boolean(publicState?.hasVoted),
+        votedForTitle: publicState?.votedForTitle || null,
+      };
+    }
+    return publicState;
   }
 
   function getVideoLabel(v, idx) {
@@ -193,7 +231,6 @@
       );
     };
 
-    // 1. Baca auditLog dan lengkapi dengan info dari voters
     auditArr.forEach((entry, idx) => {
       if (!entry || typeof entry !== 'object') return;
       const devId = String(entry.devId || entry.deviceId || '').trim();
@@ -239,7 +276,6 @@
       });
     });
 
-    // 2. SELALU baca voters yang belum tercakup di auditLog (termasuk 59 data lama)
     voterEntries.forEach(([entryKey, info]) => {
       if (matchedVoterKeys.has(entryKey)) return;
       const devId = String(info.devId || entryKey.split('#')[0] || entryKey).trim();
@@ -313,6 +349,16 @@
     }, 3800);
   }
 
+  function refreshAllViews() {
+    syncAdminNavVisibility();
+    const viewState = getViewState();
+    if (!viewState) return;
+    renderHeader(viewState);
+    renderVoteTab(viewState);
+    renderQuickCountTab(viewState);
+    renderWinnersTab(viewState);
+  }
+
   function switchTab(tabName) {
     activeTab = tabName;
     document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -322,16 +368,58 @@
       panel.classList.toggle('active', panel.id === `tab-${tabName}`);
     });
     const dock = document.getElementById('submitDock');
+    const viewState = getViewState();
     if (dock) {
       dock.hidden =
         tabName !== 'vote' ||
-        !publicState?.isOpen ||
-        Boolean(publicState?.videosHidden) ||
-        Boolean(publicState?.hasVoted);
+        !viewState?.isOpen ||
+        Boolean(viewState?.videosHidden) ||
+        Boolean(viewState?.hasVoted) ||
+        Boolean(viewState?.isAdminPreview);
     }
     if (tabName === 'admin' && adminPin) {
       fetchAdminState().catch(() => {});
     }
+  }
+
+  // ===== MODE PROYEKTOR (FULLSCREEN DI TAB AKTIF SAAT INI) =====
+  function isFullscreenActive() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function syncProjectorUi(active) {
+    document.body.classList.toggle('projector-mode', active);
+    const exitBtn = document.getElementById('btnExitProjector');
+    if (exitBtn) exitBtn.hidden = !active;
+    const projBtn = document.getElementById('btnProjector');
+    if (projBtn) projBtn.textContent = active ? 'Keluar Proyektor' : 'Proyektor';
+  }
+
+  async function enterProjectorMode() {
+    syncProjectorUi(true);
+    const root = document.documentElement;
+    try {
+      if (root.requestFullscreen) {
+        await root.requestFullscreen();
+      } else if (root.webkitRequestFullscreen) {
+        root.webkitRequestFullscreen();
+      }
+    } catch {
+      // Tetap tampil penuh dalam viewport apabila browser membatasi Fullscreen API
+    }
+  }
+
+  async function exitProjectorMode() {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch {
+      // abaikan
+    }
+    syncProjectorUi(false);
   }
 
   function updateServerClockOffset(serverTimeIso) {
@@ -437,6 +525,7 @@
   }
 
   function renderVoteTab(state) {
+    const adminPreviewEl = document.getElementById('adminVotePreviewNotice');
     const hiddenByAdminNotice = document.getElementById('voterVideosHiddenNotice');
     const closedNotice = document.getElementById('voterClosedNotice');
     const countdownNotice = document.getElementById('voterCountdownNotice');
@@ -449,33 +538,63 @@
     const submitBtn = document.getElementById('btnSubmitVote');
     const selectedBanner = document.getElementById('selectedVideoBanner');
 
+    const isAdmin = Boolean(state.isAdminPreview);
     const videosHidden = Boolean(state.videosHidden);
     const isCountingDown = Boolean(
       state.isOpen && state.openAt && new Date(state.openAt).getTime() > estimatedServerNowMs()
     );
 
-    if (hiddenByAdminNotice) hiddenByAdminNotice.hidden = !videosHidden;
-    if (closedNotice) closedNotice.hidden = videosHidden || state.isOpen;
-    if (countdownNotice) countdownNotice.hidden = videosHidden || !isCountingDown;
-    if (alreadyCard) alreadyCard.hidden = videosHidden || !state.hasVoted;
-    if (voterForm) voterForm.hidden = videosHidden || state.hasVoted;
-    if (voteToolbar) voteToolbar.hidden = videosHidden;
-    if (grid) grid.hidden = videosHidden;
-
-    if (videosHidden) {
-      if (dock) dock.hidden = true;
-      selectedVideoId = null;
-      return;
+    if (adminPreviewEl) {
+      if (isAdmin && videosHidden) {
+        adminPreviewEl.textContent =
+          'Mode Pratinjau Admin — Akses video sedang DITUTUP untuk pengunjung reguler (link video aman tidak dikirim ke publik).';
+        adminPreviewEl.hidden = false;
+      } else if (isAdmin && !state.isOpen) {
+        adminPreviewEl.textContent =
+          'Mode Pratinjau Admin — Voting sedang DITUTUP untuk pengunjung reguler.';
+        adminPreviewEl.hidden = false;
+      } else {
+        adminPreviewEl.hidden = true;
+      }
     }
 
-    if (state.hasVoted) {
+    if (isAdmin) {
+      if (hiddenByAdminNotice) hiddenByAdminNotice.hidden = true;
+      if (closedNotice) closedNotice.hidden = true;
+      if (countdownNotice) countdownNotice.hidden = true;
+      if (alreadyCard) alreadyCard.hidden = true;
+      if (voterForm) voterForm.hidden = false;
+      if (voteToolbar) voteToolbar.hidden = false;
+      if (grid) grid.hidden = false;
+    } else {
+      if (hiddenByAdminNotice) hiddenByAdminNotice.hidden = !videosHidden;
+      if (closedNotice) closedNotice.hidden = videosHidden || state.isOpen;
+      if (countdownNotice) countdownNotice.hidden = videosHidden || !isCountingDown;
+      if (alreadyCard) alreadyCard.hidden = videosHidden || !state.hasVoted;
+      if (voterForm) voterForm.hidden = videosHidden || state.hasVoted;
+      if (voteToolbar) voteToolbar.hidden = videosHidden;
+      if (grid) grid.hidden = videosHidden;
+
+      if (videosHidden) {
+        if (dock) dock.hidden = true;
+        selectedVideoId = null;
+        return;
+      }
+    }
+
+    if (state.hasVoted && !isAdmin) {
       alreadyInfo.textContent = state.votedForTitle
         ? `Pilihan kamu yang tercatat: "${state.votedForTitle}".`
         : 'Hak suara kamu pada sesi ini sudah tercatat di server.';
     }
 
     if (dock) {
-      dock.hidden = activeTab !== 'vote' || !state.isOpen || state.hasVoted;
+      dock.hidden =
+        activeTab !== 'vote' ||
+        !state.isOpen ||
+        videosHidden ||
+        state.hasVoted ||
+        isAdmin;
     }
 
     const videos = getMediaList(state);
@@ -537,27 +656,32 @@
           </div>`;
         }
 
-        const canPick = state.isOpen && !state.hasVoted && !isCountingDown && !videosHidden;
+        const canPick = state.isOpen && !state.hasVoted && !isCountingDown && !videosHidden && !isAdmin;
 
         const labelText = getVideoLabel(v, originalIdx);
         const titleText = String(v.title ?? '').trim();
         const teamText = String(v.team ?? '').trim();
         const descText = String(v.description ?? '').trim();
-        const hasMetaBelow = Boolean(labelText || titleText || teamText || descText);
-
-        const metaHtml = hasMetaBelow
-          ? `<div class="video-meta-below">
-               ${labelText ? `<div class="video-num">${escapeHtml(labelText)}</div>` : ''}
-               ${titleText ? `<h3 class="video-title">${escapeHtml(titleText)}</h3>` : ''}
-               ${teamText ? `<div class="video-team">${escapeHtml(teamText)}</div>` : ''}
-               ${descText ? `<div class="video-desc">${escapeHtml(descText)}</div>` : ''}
-             </div>`
-          : '';
+        const shortCornerLabel =
+          embed.type === 'youtube' ? 'YT ↗' : embed.type === 'drive' ? 'Drive ↗' : 'Link ↗';
 
         return `
           <article class="video-card ${isSelected ? 'selected' : ''}">
+            <div class="video-card-head">
+              <div class="video-card-meta">
+                ${labelText ? `<div class="video-num">${escapeHtml(labelText)}</div>` : ''}
+                ${titleText ? `<h3 class="video-title">${escapeHtml(titleText)}</h3>` : ''}
+                ${teamText ? `<div class="video-team">${escapeHtml(teamText)}</div>` : ''}
+                ${descText ? `<div class="video-desc">${escapeHtml(descText)}</div>` : ''}
+              </div>
+              ${
+                embed.externalUrl
+                  ? `<a class="drive-corner-link" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer" title="Buka video di tab baru">${shortCornerLabel}</a>`
+                  : ''
+              }
+            </div>
             <div class="video-frame-wrap">${mediaHtml}</div>
-            <div class="video-card-actions-stack">
+            <div class="video-pick-center">
               <button
                 type="button"
                 class="btn ${isSelected ? 'btn-primary' : 'btn-ghost'} btn-sm btn-pick"
@@ -566,13 +690,7 @@
               >
                 ${isSelected ? 'Dipilih ✓' : 'Pilih Video Ini'}
               </button>
-              ${
-                embed.externalUrl
-                  ? `<a class="btn btn-ghost btn-sm btn-open-drive" href="${escapeHtml(embed.externalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(embed.buttonLabel || 'Buka Drive')}</a>`
-                  : ''
-              }
             </div>
-            ${metaHtml}
           </article>
         `;
       })
@@ -581,16 +699,19 @@
     const pickedIdx = videos.findIndex((v) => v.id === selectedVideoId);
     const picked = pickedIdx >= 0 ? videos[pickedIdx] : null;
     selectedBanner.textContent = picked ? `Pilihan: ${getVideoDisplayName(picked, pickedIdx)}` : 'Belum ada video dipilih';
-    submitBtn.disabled = !picked || !state.isOpen || state.hasVoted || isCountingDown || videosHidden;
+    submitBtn.disabled = !picked || !state.isOpen || state.hasVoted || isCountingDown || videosHidden || isAdmin;
   }
 
   function renderQuickCountTab(state) {
     const hiddenNotice = document.getElementById('qcHiddenNotice');
     const content = document.getElementById('qcContent');
-    const isVisible = Boolean(state.showQuickCount);
+    const adminPreviewEl = document.getElementById('qcAdminPreviewNotice');
+    const isAdmin = Boolean(state.isAdminPreview);
+    const isVisible = Boolean(state.showQuickCount) || isAdmin;
 
     hiddenNotice.hidden = isVisible;
     content.hidden = !isVisible;
+    if (adminPreviewEl) adminPreviewEl.hidden = !(isAdmin && !state.showQuickCount);
     if (!isVisible) return;
 
     document.getElementById('qcSessionLabel').textContent = `Live Quick Count — ${state.activeSessionLabel || ''}`;
@@ -633,11 +754,8 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    };
-    resize();
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
 
     const colors = ['#ffd166', '#00e5ff', '#ff3fa4', '#10b981', '#ffffff', '#a855f7'];
     confettiParticles = Array.from({ length: intensity }, () => ({
@@ -764,10 +882,13 @@
   function renderWinnersTab(state) {
     const hiddenNotice = document.getElementById('winnersHiddenNotice');
     const content = document.getElementById('winnersContent');
-    const isVisible = Boolean(state.showWinnerReveal);
+    const adminPreviewEl = document.getElementById('winnersAdminPreviewNotice');
+    const isAdmin = Boolean(state.isAdminPreview);
+    const isVisible = Boolean(state.showWinnerReveal) || isAdmin;
 
     hiddenNotice.hidden = isVisible;
     content.hidden = !isVisible;
+    if (adminPreviewEl) adminPreviewEl.hidden = !(isAdmin && !state.showWinnerReveal);
     if (!isVisible) return;
 
     const sessionKeyNow = String(state.activeSession || '');
@@ -866,10 +987,11 @@
   function renderAdminDashboard() {
     const loginBox = document.getElementById('adminLoginBox');
     const dashboard = document.getElementById('adminDashboard');
-    const isLoggedIn = Boolean(adminPin && adminState);
+    const isLoggedIn = isAdminLoggedIn();
 
     loginBox.hidden = isLoggedIn;
     dashboard.hidden = !isLoggedIn;
+    syncAdminNavVisibility();
     if (!isLoggedIn) return;
 
     const videos = getMediaList(adminState);
@@ -1059,10 +1181,7 @@
 
     updateServerClockOffset(data.serverTime);
     publicState = data;
-    renderHeader(data);
-    renderVoteTab(data);
-    renderQuickCountTab(data);
-    renderWinnersTab(data);
+    refreshAllViews();
     checkCountdown(data);
     processLiveFeedToasts(data.recentFeed);
   }
@@ -1080,11 +1199,13 @@
         adminState = null;
         clearAdminStorage();
         renderAdminDashboard();
+        refreshAllViews();
       }
       throw new Error(data.error || `Gagal memuat panel admin (HTTP ${res.status}).`);
     }
     adminState = data.state;
     renderAdminDashboard();
+    refreshAllViews();
   }
 
   async function adminMutate(subAction, payload = {}) {
@@ -1105,6 +1226,7 @@
         adminState = null;
         clearAdminStorage();
         renderAdminDashboard();
+        refreshAllViews();
         const msgEl = document.getElementById('adminLoginMsg');
         if (msgEl) msgEl.textContent = data.error || 'Sesi PIN Admin tidak valid. Silakan login ulang.';
       }
@@ -1112,6 +1234,7 @@
     }
     adminState = data.state;
     renderAdminDashboard();
+    refreshAllViews();
     await fetchPublicState();
     return data;
   }
@@ -1132,7 +1255,7 @@
       return;
     }
 
-    const videos = getMediaList(publicState);
+    const videos = getMediaList(getViewState());
     const pickedIdx = videos.findIndex((v) => v.id === selectedVideoId);
     const pickedLabel = pickedIdx >= 0 ? getVideoDisplayName(videos[pickedIdx], pickedIdx) : 'Video';
     if (!confirm(`Kirim 1 hak suara kamu untuk:\n"${pickedLabel}"\n\nSuara tidak bisa diubah setelah dikirim.`)) {
@@ -1167,7 +1290,8 @@
       alert(err.message);
     } finally {
       btn.textContent = 'Kirim Suara';
-      if (publicState) renderVoteTab(publicState);
+      const viewState = getViewState();
+      if (viewState) renderVoteTab(viewState);
     }
   }
 
@@ -1217,31 +1341,47 @@
   }
 
   function bindEvents() {
+    // Akses rahasia: klik logo BCA 3x cepat -> masuk tab Admin
+    document.getElementById('bcaLogoSecret')?.addEventListener('click', () => {
+      secretClickCount += 1;
+      if (secretClickTimer) clearTimeout(secretClickTimer);
+      if (secretClickCount >= 3) {
+        secretClickCount = 0;
+        switchTab('admin');
+        return;
+      }
+      secretClickTimer = setTimeout(() => {
+        secretClickCount = 0;
+      }, 1400);
+    });
+
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
     document.getElementById('searchVideoInput')?.addEventListener('input', () => {
-      if (publicState) renderVoteTab(publicState);
+      const viewState = getViewState();
+      if (viewState) renderVoteTab(viewState);
     });
 
     document.getElementById('videoGrid')?.addEventListener('click', (e) => {
+      const viewState = getViewState();
       const openBtn = e.target.closest('button[data-open-video]');
       if (openBtn) {
         openedVideoIds.add(openBtn.dataset.openVideo);
-        if (publicState) renderVoteTab(publicState);
+        if (viewState) renderVoteTab(viewState);
         return;
       }
       const pickBtn = e.target.closest('button[data-pick-video]');
       if (pickBtn) {
         selectedVideoId = pickBtn.dataset.pickVideo;
-        if (publicState) renderVoteTab(publicState);
+        if (viewState) renderVoteTab(viewState);
       }
     });
 
     document.getElementById('btnSubmitVote')?.addEventListener('click', submitVote);
 
-    // QR & Proyektor
+    // QR & Proyektor (Fullscreen penuh di tab yang sedang aktif)
     document.getElementById('btnOpenQr')?.addEventListener('click', openQrModal);
     document.getElementById('btnCloseQrModal')?.addEventListener('click', () => {
       document.getElementById('qrModal').hidden = true;
@@ -1257,20 +1397,31 @@
     });
 
     document.getElementById('btnProjector')?.addEventListener('click', () => {
-      document.body.classList.add('projector-mode');
-      document.getElementById('btnExitProjector').hidden = false;
-      switchTab('quickcount');
+      if (document.body.classList.contains('projector-mode') || isFullscreenActive()) {
+        exitProjectorMode();
+      } else {
+        enterProjectorMode();
+      }
     });
-    document.getElementById('btnExitProjector')?.addEventListener('click', () => {
-      document.body.classList.remove('projector-mode');
-      document.getElementById('btnExitProjector').hidden = true;
+    document.getElementById('btnExitProjector')?.addEventListener('click', exitProjectorMode);
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!isFullscreenActive() && document.body.classList.contains('projector-mode')) {
+        syncProjectorUi(false);
+      }
+    });
+    document.addEventListener('webkitfullscreenchange', () => {
+      if (!isFullscreenActive() && document.body.classList.contains('projector-mode')) {
+        syncProjectorUi(false);
+      }
     });
 
-    // Podium Reveal & Animasi Juara
+    // Podium Reveal & Animasi Juara (berfungsi juga pada pratinjau Admin)
     document.getElementById('btnRevealNext')?.addEventListener('click', () => {
-      if (isRevealing || !publicState) return;
-      const isBestVideo = String(publicState.activeSession || '').toLowerCase().includes('best_video');
-      const rankedLen = getMediaList(publicState).length;
+      const viewState = getViewState();
+      if (isRevealing || !viewState) return;
+      const isBestVideo = String(viewState.activeSession || '').toLowerCase().includes('best_video');
+      const rankedLen = getMediaList(viewState).length;
       const topCount = isBestVideo ? Math.min(1, rankedLen) : Math.min(3, rankedLen);
       if (revealStep >= topCount) return;
 
@@ -1284,7 +1435,7 @@
       runRevealSuspense(tagText, () => {
         revealStep = Math.min(topCount, revealStep + 1);
         newlyRevealedRank = targetRank;
-        renderWinnersTab(publicState);
+        renderWinnersTab(getViewState());
         if (targetRank === 1) {
           launchConfetti(190, 4400);
         } else {
@@ -1294,7 +1445,8 @@
     });
 
     document.getElementById('btnRevealAll')?.addEventListener('click', () => {
-      if (!publicState) return;
+      const viewState = getViewState();
+      if (!viewState) return;
       if (suspenseTimer) {
         clearInterval(suspenseTimer);
         suspenseTimer = null;
@@ -1305,7 +1457,7 @@
 
       revealStep = 3;
       newlyRevealedRank = 1;
-      renderWinnersTab(publicState);
+      renderWinnersTab(viewState);
       launchConfetti(180, 4000);
     });
 
@@ -1320,10 +1472,11 @@
       revealStep = 0;
       revealedRanks.clear();
       newlyRevealedRank = null;
-      if (publicState) renderWinnersTab(publicState);
+      const viewState = getViewState();
+      if (viewState) renderWinnersTab(viewState);
     });
 
-    // Admin Login / Logout (terisolasi dari error tabel voting_backups)
+    // Admin Login / Logout
     document.getElementById('btnAdminLogin')?.addEventListener('click', async () => {
       const pinInput = document.getElementById('adminPinInput');
       const pin = pinInput.value.trim();
@@ -1342,6 +1495,7 @@
         adminState = null;
         clearAdminStorage();
         renderAdminDashboard();
+        refreshAllViews();
         msgEl.textContent = err.message;
         return;
       }
@@ -1365,6 +1519,8 @@
       adminState = null;
       clearAdminStorage();
       renderAdminDashboard();
+      switchTab('vote');
+      refreshAllViews();
     });
 
     // Kontrol Admin
@@ -1385,11 +1541,11 @@
     document.getElementById('btnToggleVideosHidden')?.addEventListener('click', () => {
       const nextHidden = !adminState?.videosHidden;
       const msg = nextHidden
-        ? 'Tutup akses video untuk seluruh peserta? (Admin tetap dapat melihat & mengedit video, dan suara baru sementara diblokir.)'
-        : 'Buka kembali akses video untuk seluruh peserta?';
+        ? 'Tutup akses video untuk seluruh pengunjung reguler? (Admin tetap dapat melihat & mengedit video, link disembunyikan dari publik, dan suara baru sementara diblokir.)'
+        : 'Buka kembali akses video untuk seluruh pengunjung?';
       if (!confirm(msg)) return;
       adminMutate('toggle_videos_hidden', { videosHidden: nextHidden })
-        .then(() => showToast(nextHidden ? 'Akses video ditutup oleh Admin.' : 'Akses video dibuka kembali.'))
+        .then(() => showToast(nextHidden ? 'Akses video ditutup untuk pengunjung.' : 'Akses video dibuka kembali.'))
         .catch((e) => alert(e.message));
     });
 
@@ -1604,6 +1760,7 @@
       if (e.detail?.state) {
         adminState = e.detail.state;
         renderAdminDashboard();
+        refreshAllViews();
         fetchPublicState().catch(() => {});
       }
     });
