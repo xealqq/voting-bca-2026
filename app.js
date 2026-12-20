@@ -797,7 +797,7 @@
     if (adminPreviewEl) {
       if (isAdmin && videosHidden) {
         adminPreviewEl.textContent =
-          'Mode Pratinjau Admin — Akses video sedang DITUTUP untuk pengunjung reguler (link video aman tidak dikirim ke publik).';
+          'Mode Pratinjau Admin — Akses video sedang DITUTUP untuk pengunjung reguler.';
         adminPreviewEl.hidden = false;
       } else if (isAdmin && !state.isOpen) {
         adminPreviewEl.textContent =
