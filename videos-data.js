@@ -6,6 +6,40 @@
     return /^https?:\/\//i.test(String(url || '').trim());
   }
 
+  function formatVideoPrimaryKey(num) {
+    const n = Math.max(1, Number.parseInt(num, 10) || 1);
+    return `V${String(n).padStart(2, '0')}`;
+  }
+
+  function normalizeVideoId(rawId, fallbackNumber = 1) {
+    const clean = String(rawId || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '-');
+    if (clean) return clean.slice(0, 32);
+    return formatVideoPrimaryKey(fallbackNumber);
+  }
+
+  function generateNextVideoId(existingVideos = []) {
+    const used = new Set(
+      (Array.isArray(existingVideos) ? existingVideos : [])
+        .map((v) => String(v?.id || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    let maxNum = 0;
+    used.forEach((id) => {
+      const m = id.match(/^V(\d+)$/i);
+      if (m) maxNum = Math.max(maxNum, Number.parseInt(m[1], 10) || 0);
+    });
+    let candidateNum = maxNum + 1;
+    let candidate = formatVideoPrimaryKey(candidateNum);
+    while (used.has(candidate)) {
+      candidateNum += 1;
+      candidate = formatVideoPrimaryKey(candidateNum);
+    }
+    return candidate;
+  }
+
   function extractDriveId(input) {
     const raw = String(input || '').trim();
     if (!raw) return '';
@@ -68,10 +102,9 @@
     return isSafeHttpUrl(fallbackUrl) ? String(fallbackUrl).trim() : '';
   }
 
-  function toDriveThumbnailUrl(driveId) {
-    return isValidDriveId(driveId)
-      ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w800`
-      : '';
+  function toDriveThumbnailUrl() {
+    // Anti-spoiler: jangan memuat thumbnail Google Drive secara otomatis
+    return '';
   }
 
   function getVideoEmbedInfo(rawUrl = '', driveIdHint = '') {
@@ -82,7 +115,7 @@
         type: 'youtube',
         embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?rel=0`,
         externalUrl: isSafeHttpUrl(url) ? url : `https://youtu.be/${ytId}`,
-        thumbnailUrl: `https://i.ytimg.com/vi/${encodeURIComponent(ytId)}/hqdefault.jpg`,
+        thumbnailUrl: '',
         buttonLabel: 'Buka YouTube',
       };
     }
@@ -103,7 +136,7 @@
         type: 'drive',
         embedUrl: toDrivePreviewUrl(driveId),
         externalUrl: toDriveViewUrl(driveId, url),
-        thumbnailUrl: toDriveThumbnailUrl(driveId),
+        thumbnailUrl: '',
         buttonLabel: 'Buka Drive',
       };
     }
@@ -143,34 +176,34 @@
       const rawUrl = parts[1] ?? '';
       const team = parts[2] ?? '';
       const hasLabel = parts.length >= 4;
-      const label = hasLabel ? parts[3] : undefined;
+      const label = hasLabel ? parts[3] : `VIDEO #${index + 1}`;
       const description = parts[4] ?? '';
       const driveId = extractDriveId(rawUrl);
       const driveUrl = rawUrl || (driveId ? toDriveViewUrl(driveId) : '');
 
-      const obj = {
-        id: `vid-${index + 1}`,
+      return {
+        id: formatVideoPrimaryKey(index + 1),
+        order: index + 1,
         title,
         team,
         driveUrl,
         driveId,
         description,
+        label,
         votes: 0,
       };
-      if (hasLabel) obj.label = label;
-      return obj;
     });
   }
 
   function formatVideosToBulkText(videos) {
     if (!Array.isArray(videos)) return '';
     return videos
-      .map((v) => {
+      .map((v, idx) => {
         const title = String(v.title ?? '').trim();
         const url = String(v.driveUrl || v.url || v.driveId || '').trim();
         const team = String(v.team ?? '').trim();
         const hasLabel = Object.prototype.hasOwnProperty.call(v, 'label');
-        const label = hasLabel ? String(v.label ?? '').trim() : '';
+        const label = hasLabel ? String(v.label ?? '').trim() : `VIDEO #${idx + 1}`;
         const description = String(v.description ?? '').trim();
         if (description) return `${title} | ${url} | ${team} | ${label} | ${description}`;
         if (hasLabel) return `${title} | ${url} | ${team} | ${label}`;
@@ -180,6 +213,9 @@
   }
 
   window.VideoHelpers = {
+    formatVideoPrimaryKey,
+    normalizeVideoId,
+    generateNextVideoId,
     extractDriveId,
     extractYouTubeId,
     isValidDriveId,
