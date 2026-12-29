@@ -6,9 +6,9 @@
   <title>Live Voting 2026 — BCA Serang | Retro Vibes, Future Strides</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./audit-panel.css?v=20261221" />
-  <link rel="stylesheet" href="./style.css?v=20261222" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./audit-panel.css?v=20261229" />
+  <link rel="stylesheet" href="./style.css?v=20261229" />
 </head>
 <body data-theme="dark">
   <div class="retro-bg" aria-hidden="true"></div>
@@ -19,20 +19,9 @@
   <header class="site-header">
     <div class="container header-inner">
       <div class="brand-row">
-        <!-- Klik 3x logo BCA untuk masuk ke menu Admin rahasia -->
-        <div class="brand-bca-logo" id="bcaLogoSecret" role="presentation">
-          <svg viewBox="0 0 180 54" xmlns="http://www.w3.org/2000/svg" aria-label="BCA">
-            <rect x="0" y="0" width="180" height="54" rx="22" fill="#f4f8ff" />
-            <rect x="20" y="9" width="36" height="36" rx="9" fill="none" stroke="#005baa" stroke-width="2.2" />
-            <ellipse cx="38" cy="21.5" rx="2.9" ry="5.8" fill="#005baa" />
-            <ellipse cx="32.5" cy="23.5" rx="2.7" ry="5.4" transform="rotate(-36 32.5 23.5)" fill="#005baa" />
-            <ellipse cx="43.5" cy="23.5" rx="2.7" ry="5.4" transform="rotate(36 43.5 23.5)" fill="#005baa" />
-            <ellipse cx="29.2" cy="27.2" rx="2.3" ry="4.4" transform="rotate(-68 29.2 27.2)" fill="#005baa" />
-            <ellipse cx="46.8" cy="27.2" rx="2.3" ry="4.4" transform="rotate(68 46.8 27.2)" fill="#005baa" />
-            <rect x="27" y="30" width="22" height="2.4" fill="#f4f8ff" />
-            <text x="38" y="40" text-anchor="middle" font-family="Arial, sans-serif" font-size="5.6" font-weight="800" fill="#005baa" letter-spacing="0.2">GRUP BCA</text>
-            <text x="66" y="38.5" font-family="'Arial Black', Arial, sans-serif" font-size="31" font-weight="900" font-style="italic" fill="#005baa" letter-spacing="0.5">BCA</text>
-          </svg>
+        <!-- Klik 3x cepat logo BCA untuk akses rahasia tab Admin -->
+        <div class="brand-bca-logo" id="bcaLogoSecret" role="presentation" title="BCA Serang">
+          <img src="./Logo%20BCA_Biru.webp" alt="Logo BCA" class="bca-logo-img" decoding="async" />
         </div>
         <div class="brand-block">
           <div class="brand-badge">BCA SERANG • YEAR-END-CELEBRATION 2026</div>
@@ -61,6 +50,14 @@
     </div>
   </nav>
 
+  <!-- Bar Global Countdown Tutup Voting (tersinkronisasi dari server ke semua perangkat) -->
+  <div id="globalCloseCountdownBar" class="global-close-bar" hidden>
+    <div class="container global-close-inner">
+      <span id="globalCloseCountdownText">⏳ VOTING AKAN DITUTUP OTOMATIS DALAM:</span>
+      <strong class="global-close-timer" id="globalCloseCountdownTime">00:10</strong>
+    </div>
+  </div>
+
   <main class="container main-content">
     <!-- TAB 1: BILIK VOTING -->
     <section id="tab-vote" class="tab-panel active">
@@ -70,6 +67,21 @@
 
       <div id="adminVotePreviewNotice" class="admin-preview-banner" hidden></div>
 
+      <div id="runoffActiveBanner" class="card runoff-banner" hidden>
+        <h2>⚔️ SESI ADU ULANG (TIE-BREAKER) AKTIF</h2>
+        <p id="runoffActiveInfo">Terdapat video dengan jumlah suara seri. Voting ulang ini hanya menampilkan video yang seri.</p>
+      </div>
+
+      <div id="closeCountdownBanner" class="card close-countdown-banner" hidden>
+        <div class="close-countdown-row">
+          <div>
+            <h2>⏳ Hitung Mundur Penutupan Voting!</h2>
+            <p>Segera kirim pilihan terbaikmu sebelum sesi voting otomatis ditutup oleh sistem.</p>
+          </div>
+          <div class="close-countdown-big" id="closeCountdownInlineTimer">10</div>
+        </div>
+      </div>
+
       <div id="voterVideosHiddenNotice" class="card notice-card" hidden>
         <h2>🔒 Akses Video Sedang Ditutup / Disembunyikan Panitia</h2>
         <p>Silakan ikuti arahan panitia atau scan barcode sesi berikutnya.</p>
@@ -77,18 +89,18 @@
 
       <div id="voterClosedNotice" class="card notice-card" hidden>
         <h2>🎬 Vote Video Kreatif Terbaik 2026!</h2>
-        <p>Sesi voting saat ini telah <strong>DITUTUP</strong> oleh panitia. Terima kasih atas partisipasi Anda!</p>
+        <p>Sesi voting saat ini masih <strong>DITUTUP</strong> oleh panitia. Terima kasih atas partisipasi Anda!</p>
       </div>
 
       <div id="voterCountdownNotice" class="card notice-card accent-border" hidden>
         <h2>Voting Segera Dibuka!</h2>
-        <p>Bersiaplah — animasi hitung mundur akan segera berjalan.</p>
+        <p>Bersiaplah — animasi hitung mundur sedang berjalan.</p>
       </div>
 
       <div id="alreadyVotedCard" class="card success-card" hidden>
         <h2>Terima Kasih, Suara Kamu Sudah Tercatat!</h2>
         <p id="alreadyVotedInfo">Hak suara kamu pada sesi ini sudah masuk ke server.</p>
-        <p class="muted-text">Jika nanti sesi baru (mis. Best Video 17 Video) dibuka, perangkat ini otomatis bisa memilih lagi setelah memuat ulang halaman.</p>
+        <p class="muted-text">Jika nanti sesi baru atau sesi Adu Ulang dibuka, perangkat ini otomatis bisa memilih lagi setelah memuat ulang halaman.</p>
       </div>
 
       <div id="voterForm" class="card voter-identity-card">
@@ -106,9 +118,8 @@
       </div>
 
       <div class="vote-toolbar" id="voteToolbar">
-        <h2 class="section-heading">2. Pilih 1 Video Favoritmu</h2>
+        <h2 class="section-heading vote-instruction-heading">2. Pilih 1 Video Favoritmu</h2>
         <div class="vote-toolbar-actions">
-          <button type="button" class="btn btn-ghost btn-sm" id="btnDriveModeToggle" hidden title="Ubah cara tampil video Google Drive">Mode Drive: Poster</button>
           <input type="search" id="searchVideoInput" class="search-input" placeholder="Cari judul video atau unit..." />
         </div>
       </div>
@@ -120,7 +131,7 @@
       <div id="submitDock" class="submit-dock">
         <div class="submit-dock-inner container">
           <div class="selected-info" id="selectedVideoBanner">Belum ada video dipilih</div>
-          <button type="button" class="btn" id="btnSubmitVote" disabled>Kirim Suara</button>
+          <button type="button" class="btn" id="btnSubmitVote" disabled>Voting Ditutup Panitia</button>
         </div>
       </div>
     </section>
@@ -138,6 +149,7 @@
         <div id="qcAdminPreviewNotice" class="admin-preview-banner" hidden>
           Mode Pratinjau Admin — Quick Count masih disembunyikan dari pengunjung reguler.
         </div>
+        <div id="qcTieAlertBanner" class="tie-alert-banner" hidden></div>
         <div class="panel-header">
           <div>
             <h2 class="section-heading" id="qcSessionLabel">Live Quick Count</h2>
@@ -166,10 +178,11 @@
         <div id="winnersAdminPreviewNotice" class="admin-preview-banner" hidden>
           Mode Pratinjau Admin — Pengumuman Pemenang masih disembunyikan dari pengunjung reguler.
         </div>
+        <div id="winnersTieAlertBanner" class="tie-alert-banner" hidden></div>
         <div class="panel-header">
           <div>
             <h2 class="section-heading" id="winnersSessionLabel">Podium Pemenang</h2>
-            <p class="muted-text">Urutan dihitung langsung dari data server Supabase.</p>
+            <p class="muted-text">Juara hanya dapat dinobatkan jika suara &gt; 0 dan tidak ada nilai seri pada posisi tersebut.</p>
           </div>
           <div class="panel-header-actions" id="winnersRevealControls">
             <button type="button" class="btn btn-primary btn-sm" id="btnRevealNext">Buka Juara 3</button>
@@ -187,10 +200,12 @@
               <thead>
                 <tr>
                   <th>Rank</th>
+                  <th>ID Video</th>
                   <th>Video</th>
                   <th>Tim / Unit</th>
                   <th class="text-right">Suara</th>
                   <th class="text-right">%</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody id="winnersRankingBody"></tbody>
@@ -232,6 +247,38 @@
             <button type="button" class="btn btn-danger" id="btnResetVotesOnly">Reset Suara Sesi Ini (Auto-Backup)</button>
           </div>
 
+          <!-- Kontrol Countdown Penutupan Voting Global (Wajib suara > 0) -->
+          <div class="bk-box close-cd-admin-box">
+            <h3 class="sub-heading">⏱ Countdown Sesi Tutup Voting (Sinkronisasi Global)</h3>
+            <p class="muted-text">Waktu tutup disimpan di server agar seluruh perangkat melihat hitung mundur yang sama dan voting otomatis ditutup saat habis. <strong>Tidak dapat dijalankan jika total suara masih 0.</strong></p>
+            <div class="close-cd-controls">
+              <div class="field" style="flex: 0 1 180px;">
+                <label for="closeCountdownSecondsSelect">Durasi Countdown</label>
+                <select id="closeCountdownSecondsSelect">
+                  <option value="5">5 detik</option>
+                  <option value="10" selected>10 detik</option>
+                  <option value="15">15 detik</option>
+                  <option value="30">30 detik</option>
+                  <option value="60">60 detik</option>
+                </select>
+              </div>
+              <button type="button" class="btn btn-danger" id="btnStartCloseCountdown">⏱ Mulai Countdown Tutup Voting</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnCancelCloseCountdown" hidden>Batalkan Countdown Tutup</button>
+            </div>
+            <p class="muted-text" id="closeCountdownAdminNote"></p>
+          </div>
+
+          <!-- Pengaturan Mode Drive Embed KHUSUS ADMIN -->
+          <div class="bk-box admin-drive-box">
+            <div class="panel-header" style="margin-bottom: 0; align-items: center;">
+              <div>
+                <h3 class="sub-heading" style="margin-bottom: 2px;">🔒 Mode Player Google Drive (Khusus Admin)</h3>
+                <p class="muted-text" style="margin: 0;">Pengaturan ini <strong>tidak tampil</strong> bagi peserta umum. Peserta selalu melihat layar hitam polos anti-spoiler sebelum klik putar.</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnDriveModeToggle">Mode Drive Admin: Layar Hitam</button>
+            </div>
+          </div>
+
           <div class="form-grid" style="margin-top: 16px;">
             <div class="field">
               <label for="adminSessionKeyInput">Kode Sesi Aktif</label>
@@ -247,20 +294,40 @@
           </div>
         </div>
 
+        <!-- Deteksi Seri & Adu Ulang (Tie-Breaker / Runoff) -->
+        <div class="card" id="adminTieCard" style="margin-top: 18px;">
+          <div class="panel-header" style="margin-bottom: 8px;">
+            <div>
+              <h2 class="section-heading">⚔️ Deteksi Suara Seri &amp; Adu Ulang (Tie-Breaker)</h2>
+              <p class="muted-text" id="adminTieStatusText">Memeriksa perolehan suara...</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnEndRunoff" hidden>Akhiri Mode Adu Ulang</button>
+          </div>
+          <div id="adminTieButtons" class="btn-group" style="margin-top: 8px;"></div>
+        </div>
+
         <!-- Tambah & Kelola Video Peserta (Khusus Admin) -->
         <div class="card" style="margin-top: 18px;">
           <div class="panel-header">
             <div>
               <h2 class="section-heading">Tambah &amp; Kelola Video Peserta (<span id="adminVideoCount">0</span> video)</h2>
-              <p class="muted-text">Semua kolom teks bersifat <strong>opsional</strong> (bisa diedit/dikosongkan lewat <strong>Edit</strong>). Geser baris (drag &amp; drop) atau klik <strong>▲ / ▼</strong> untuk mengatur urutan <code>#</code> tanpa menghapus suara. <strong>Tips bebas login Google:</strong> tempel link publik file <code>.mp4</code> dari Supabase Storage atau hosting MP4 langsung.</p>
+              <p class="muted-text">Setiap video memiliki <strong>ID Permanen (Primary Key)</strong> seperti <code>V01</code>, <code>V02</code> yang terkunci pada Log Voting &amp; Quick Count. Anda bebas mengubah judul, link, maupun <strong>Nomor Urut Tampilan</strong> tanpa menghapus suara.</p>
             </div>
           </div>
 
           <div class="bk-box" style="margin-top: 4px;">
             <div class="video-add-grid">
               <div class="field">
+                <label for="addVideoId">ID Permanen <span class="muted-tag">(opsional, mis. V01)</span></label>
+                <input type="text" id="addVideoId" maxlength="32" placeholder="Kosong = otomatis V01, V02..." />
+              </div>
+              <div class="field">
+                <label for="addVideoOrder">Urutan Tampil <span class="muted-tag">(opsional, angka)</span></label>
+                <input type="number" id="addVideoOrder" min="1" step="1" placeholder="Kosong = paling akhir" />
+              </div>
+              <div class="field">
                 <label for="addVideoTitle">Judul Karya Video <span class="muted-tag">(opsional)</span></label>
-                <input type="text" id="addVideoTitle" maxlength="120" placeholder="Misal: V01 / Back to 80s Serang" />
+                <input type="text" id="addVideoTitle" maxlength="120" placeholder="Misal: Back to 80s Serang" />
               </div>
               <div class="field">
                 <label for="addVideoTeam">Nama Tim / Divisi <span class="muted-tag">(opsional)</span></label>
@@ -268,10 +335,10 @@
               </div>
               <div class="field">
                 <label for="addVideoLabel">Label Atas / Nomor <span class="muted-tag">(opsional)</span></label>
-                <input type="text" id="addVideoLabel" maxlength="60" placeholder="Kosong = lanjut otomatis VIDEO #..." />
+                <input type="text" id="addVideoLabel" maxlength="60" placeholder="Kosong = otomatis VIDEO #..." />
               </div>
               <div class="field">
-                <label for="addVideoUrl">Link Video (MP4 Supabase / Drive / YouTube)</label>
+                <label for="addVideoUrl">Link Video (MP4 / Drive / YouTube)</label>
                 <input type="text" id="addVideoUrl" maxlength="500" placeholder="https://...mp4 atau link Google Drive" />
               </div>
             </div>
@@ -287,7 +354,7 @@
           <div class="admin-reorder-bar">
             <label class="reorder-toggle">
               <input type="checkbox" id="chkAutoRenumber" checked />
-              <span>Otomatis rapikan label <code>VIDEO #1, #2...</code> saat tambah, hapus, atau geser urutan</span>
+              <span>Otomatis rapikan label <code>VIDEO #1, #2...</code> saat tambah, hapus, atau ubah urutan (ID Permanen tidak berubah)</span>
             </label>
             <button type="button" class="btn btn-ghost btn-sm" id="btnRenumberVideos">🔢 Rapikan Label #1–N</button>
           </div>
@@ -385,7 +452,7 @@
               <p class="muted-text" id="liveAuditCount">Daftar lengkap suara yang masuk pada sesi aktif saat ini (gabungan auditLog &amp; voters).</p>
             </div>
             <div class="panel-header-actions">
-              <input type="search" id="auditSearchInput" class="search-input" placeholder="Cari nama / VIP / unit / IP..." />
+              <input type="search" id="auditSearchInput" class="search-input" placeholder="Cari nama / ID / VIP / unit / IP..." />
               <select id="auditVideoFilter" class="audit-filter-select">
                 <option value="ALL">Semua Video Kandidat</option>
               </select>
@@ -402,6 +469,7 @@
                   <th>Nama</th>
                   <th>Role</th>
                   <th>Unit</th>
+                  <th>ID Video</th>
                   <th>Pilihan Video</th>
                   <th>Waktu (WIB)</th>
                   <th>Perangkat / OS</th>
@@ -426,10 +494,10 @@
     </div>
   </footer>
 
-  <!-- Overlay Countdown Reveal Sebelum Voting Dibuka -->
+  <!-- Overlay Countdown Global (Buka atau Tutup Voting) -->
   <div id="countdownOverlay" class="countdown-overlay" hidden>
     <div class="countdown-card">
-      <div class="countdown-tag">VOTING AKAN DIBUKA</div>
+      <div class="countdown-tag" id="countdownTag">VOTING AKAN DIBUKA</div>
       <div class="countdown-number" id="countdownNumber">5</div>
       <div class="countdown-label" id="countdownLabel">Siapkan pilihan terbaikmu!</div>
     </div>
@@ -446,24 +514,34 @@
   <!-- Canvas Konfeti Pemenang -->
   <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
 
-  <!-- Modal Edit Video -->
+  <!-- Modal Edit Video (ID Permanen terkunci + Urutan Tampilan dinamis) -->
   <div id="videoEditModal" class="modal" hidden>
-    <div class="modal-card modal-sm" style="max-width: 540px;">
+    <div class="modal-card modal-sm" style="max-width: 560px;">
       <div class="modal-header">
         <div>
           <h3>Edit Detail Video</h3>
-          <small class="muted-text">Kosongkan kolom opsional bila tidak ingin ditampilkan di Bilik Voting. Jumlah suara tidak berubah.</small>
+          <small class="muted-text">ID Permanen terkunci untuk keakuratan Log Voting &amp; Quick Count. Urutan tampil bisa diubah bebas tanpa menghapus suara.</small>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" id="btnCloseVideoEditModal">Tutup</button>
       </div>
       <input type="hidden" id="editVideoId" />
       <div class="form-grid" style="grid-template-columns: 1fr;">
+        <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+          <div class="field">
+            <label for="editVideoIdDisplay">ID Permanen (Primary Key)</label>
+            <input type="text" id="editVideoIdDisplay" readonly class="readonly-pk-input" />
+          </div>
+          <div class="field">
+            <label for="editVideoOrder">Nomor Urut Tampilan</label>
+            <input type="number" id="editVideoOrder" min="1" step="1" placeholder="1" />
+          </div>
+        </div>
         <div class="field">
           <label for="editVideoLabel">Label Atas / Nomor <span class="muted-tag">(opsional, mis. VIDEO #1)</span></label>
           <input type="text" id="editVideoLabel" maxlength="60" placeholder="Kosongkan bila tidak perlu label atas" />
         </div>
         <div class="field">
-          <label for="editVideoTitle">Judul Karya Video <span class="muted-tag">(opsional, mis. V01)</span></label>
+          <label for="editVideoTitle">Judul Karya Video <span class="muted-tag">(opsional)</span></label>
           <input type="text" id="editVideoTitle" maxlength="120" placeholder="Kosongkan bila tidak perlu judul" />
         </div>
         <div class="field">
@@ -475,7 +553,7 @@
           <input type="text" id="editVideoDesc" maxlength="300" placeholder="Keterangan singkat pada kartu video..." />
         </div>
         <div class="field">
-          <label for="editVideoUrl">Link Video (MP4 Supabase / Drive / YouTube)</label>
+          <label for="editVideoUrl">Link Video (MP4 / Drive / YouTube)</label>
           <input type="text" id="editVideoUrl" maxlength="500" placeholder="https://...mp4 atau link Google Drive" />
         </div>
       </div>
@@ -527,9 +605,9 @@
   <!-- Notifikasi Live Toast -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="./videos-data.js?v=20261222"></script>
-  <script src="./backups-admin.js?v=20261221"></script>
-  <script src="./app.js?v=20261222"></script>
-  <script src="./audit-panel.js?v=20261221"></script>
+  <script src="./videos-data.js?v=20261229"></script>
+  <script src="./backups-admin.js?v=20261229"></script>
+  <script src="./app.js?v=20261229"></script>
+  <script src="./audit-panel.js?v=20261229"></script>
 </body>
 </html>
