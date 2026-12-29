@@ -148,9 +148,9 @@ function renumberAutoLabels(videos, forceAll = false) {
     const hasLabelProp = Object.prototype.hasOwnProperty.call(v, 'label');
     const curLabel = hasLabelProp ? String(v.label ?? '').trim() : '';
     if (forceAll || !hasLabelProp || isAutoNumberLabel(curLabel)) {
-      return { ...v, label: `VIDEO #${idx + 1}` };
+      return { ...v, order: idx + 1, label: `VIDEO #${idx + 1}` };
     }
-    return v;
+    return { ...v, order: idx + 1 };
   });
 }
 
@@ -165,9 +165,12 @@ function getMediaList(state) {
   return Array.isArray(state.videos) ? state.videos : [];
 }
 
-function sanitizeVideoObject(v, fallbackId) {
+function sanitizeVideoObject(v, fallbackId, fallbackOrder = 1) {
   if (!v || typeof v !== 'object') return null;
-  const id = String(v.id || fallbackId).trim().replace(/[^a-zA-Z0-9_-]/g, '-');
+  const id = String(v.id || fallbackId)
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '-');
   if (!id) return null;
   const title = String(v.title ?? '').trim().slice(0, 120);
   const team = String(v.team ?? '').trim().slice(0, 100);
@@ -175,8 +178,9 @@ function sanitizeVideoObject(v, fallbackId) {
   const driveId = String(v.driveId || extractDriveIdServer(rawUrl)).trim().replace(/[^a-zA-Z0-9_-]/g, '');
   const description = String(v.description ?? '').trim().slice(0, 300);
   const votes = Math.max(0, Number.parseInt(v.votes ?? 0, 10) || 0);
+  const order = Math.max(1, Number.parseInt(v.order ?? fallbackOrder, 10) || fallbackOrder);
 
-  const out = { id, title, team, driveUrl: rawUrl, driveId, description, votes };
+  const out = { id, order, title, team, driveUrl: rawUrl, driveId, description, votes };
   if (Object.prototype.hasOwnProperty.call(v, 'label')) {
     out.label = String(v.label ?? '').trim().slice(0, 60);
   }
@@ -185,7 +189,9 @@ function sanitizeVideoObject(v, fallbackId) {
 
 function sanitizeVideosInput(videos) {
   if (!Array.isArray(videos)) return [];
-  return videos.map((v, idx) => sanitizeVideoObject(v, `vid-${idx + 1}`)).filter(Boolean);
+  return videos
+    .map((v, idx) => sanitizeVideoObject(v, `V${String(idx + 1).padStart(2, '0')}`, idx + 1))
+    .filter(Boolean);
 }
 
 function buildVoterIdKey(name, unit) {
@@ -203,9 +209,10 @@ function isVipVoter(role, unit) {
 function syncCandidatesMirror(state) {
   if (!Array.isArray(state.candidates)) return;
   const videos = Array.isArray(state.videos) ? state.videos : [];
-  state.candidates = videos.map((v) => {
+  state.candidates = videos.map((v, idx) => {
     const c = {
       id: v.id,
+      order: v.order ?? idx + 1,
       title: v.title || '',
       team: v.team || '',
       url: v.driveUrl || '',
@@ -233,6 +240,27 @@ function findVoterRecord(voters, devId) {
   return legacyMatch ? legacyMatch[1] : null;
 }
 
+function computeTotalVotes(state) {
+  return getMediaList(state).reduce((sum, v) => sum + (Number(v?.votes) || 0), 0);
+}
+
+async function settleExpiredCloseCountdown(supabase, state) {
+  if (!state?.closeCountdownStartedAt || !state?.isOpen) return state;
+  const sec = Math.max(1, Number(state.closeCountdownSeconds || 10));
+  const endMs = new Date(state.closeCountdownStartedAt).getTime() + sec * 1000;
+  if (Number.isNaN(endMs) || Date.now() < endMs) return state;
+
+  const nextState = {
+    ...state,
+    isOpen: false,
+    status: 'closed',
+    closeCountdownStartedAt: null,
+    updatedAt: new Date().toISOString(),
+  };
+  await supabase.from('voting_state').update({ state: nextState }).eq('id', ACTIVE_STATE_ID);
+  return nextState;
+}
+
 function buildPublicPayload(state, devId) {
   const rawVideos = getMediaList(state);
   const voters =
@@ -250,12 +278,12 @@ function buildPublicPayload(state, devId) {
   const totalVotes = rawVideos.reduce((sum, v) => sum + (Number(v?.votes) || 0), 0);
   const voterRecord = findVoterRecord(voters, devId);
 
-  // Saat akses video ditutup Admin, publik menerima daftar kosong agar judul & link tidak bocor
   const videos = videosHidden
     ? []
     : rawVideos.map((v, idx) => {
         const item = {
-          id: v.id || `vid-${idx + 1}`,
+          id: v.id || `V${String(idx + 1).padStart(2, '0')}`,
+          order: v.order ?? idx + 1,
           title: String(v.title ?? ''),
           team: String(v.team ?? ''),
           description: String(v.description ?? ''),
@@ -306,6 +334,10 @@ function buildPublicPayload(state, devId) {
     showWinnerReveal,
     countdownSeconds: Number(state?.countdownSeconds || 5),
     countdownStartedAt: state?.countdownStartedAt || null,
+    closeCountdownSeconds: Number(state?.closeCountdownSeconds || 10),
+    closeCountdownStartedAt: state?.closeCountdownStartedAt || null,
+    tieRunoffActive: Boolean(state?.tieRunoffActive),
+    tieRunoffIds: Array.isArray(state?.tieRunoffIds) ? state.tieRunoffIds : [],
     openAt: state?.openAt || null,
     mode: 'employee',
     maxVotes: 1,
@@ -331,7 +363,8 @@ async function readActiveState(supabase) {
   if (!data?.state) {
     return { error: `Baris "${ACTIVE_STATE_ID}" belum ada di tabel voting_state.`, status: 404, code: null };
   }
-  return { state: data.state };
+  const settled = await settleExpiredCloseCountdown(supabase, data.state);
+  return { state: settled };
 }
 
 async function saveActiveState(supabase, nextState) {
@@ -344,10 +377,6 @@ async function saveActiveState(supabase, nextState) {
     return { error: formatDbError(error, 'Gagal menyimpan perubahan ke database.'), status: 500, code: error.code || null };
   }
   return { ok: true };
-}
-
-function computeTotalVotes(state) {
-  return getMediaList(state).reduce((sum, v) => sum + (Number(v?.votes) || 0), 0);
 }
 
 export default async function handler(req, res) {
@@ -409,6 +438,15 @@ export default async function handler(req, res) {
       }
 
       const current = await readActiveState(supabase);
+      if (current.error) {
+        return res.status(current.status).json({ ok: false, error: current.error });
+      }
+      if (!current.state?.isOpen) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Sesi voting sedang ditutup oleh panitia.',
+        });
+      }
       if (current.state?.videosHidden) {
         return res.status(403).json({
           ok: false,
@@ -460,6 +498,214 @@ export default async function handler(req, res) {
       const subAction = String(body.subAction || '').trim();
       const payload = body.payload && typeof body.payload === 'object' ? { ...body.payload } : {};
 
+      if (subAction === 'toggle_open') {
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const nextOpen = Boolean(payload.isOpen);
+        const nextState = {
+          ...loaded.state,
+          isOpen: nextOpen,
+          status: nextOpen ? 'open' : 'closed',
+          countdownStartedAt: null,
+          closeCountdownStartedAt: null,
+          openAt: nextOpen ? new Date().toISOString() : loaded.state.openAt || null,
+          updatedAt: new Date().toISOString(),
+        };
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: computeTotalVotes(nextState),
+          state: nextState,
+        });
+      }
+
+      if (subAction === 'start_countdown') {
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const seconds = Math.max(1, Math.min(60, Number.parseInt(payload.seconds ?? 5, 10) || 5));
+        const nextState = {
+          ...loaded.state,
+          isOpen: false,
+          status: 'closed',
+          countdownSeconds: seconds,
+          countdownStartedAt: new Date().toISOString(),
+          closeCountdownStartedAt: null,
+          updatedAt: new Date().toISOString(),
+        };
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: computeTotalVotes(nextState),
+          state: nextState,
+        });
+      }
+
+      if (subAction === 'start_close_countdown') {
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const totalVotes = computeTotalVotes(loaded.state);
+        if (totalVotes <= 0) {
+          return res.status(400).json({
+            ok: false,
+            error: 'Tidak dapat menjalankan countdown tutup voting saat total suara masih 0.',
+          });
+        }
+
+        const seconds = Math.max(1, Math.min(300, Number.parseInt(payload.seconds ?? 10, 10) || 10));
+        const nextState = {
+          ...loaded.state,
+          isOpen: true,
+          status: 'open',
+          closeCountdownSeconds: seconds,
+          closeCountdownStartedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes,
+          state: nextState,
+        });
+      }
+
+      if (subAction === 'cancel_close_countdown') {
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const nextState = {
+          ...loaded.state,
+          closeCountdownStartedAt: null,
+          updatedAt: new Date().toISOString(),
+        };
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: computeTotalVotes(nextState),
+          state: nextState,
+        });
+      }
+
+      if (subAction === 'start_tie_runoff') {
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const ids = Array.isArray(payload.ids)
+          ? payload.ids.map((x) => String(x || '').trim().toUpperCase()).filter(Boolean)
+          : [];
+        if (ids.length < 2) {
+          return res.status(400).json({ ok: false, error: 'Adu ulang membutuhkan minimal 2 video yang seri.' });
+        }
+
+        const nextState = {
+          ...loaded.state,
+          tieRunoffActive: true,
+          tieRunoffIds: ids,
+          isOpen: true,
+          status: 'open',
+          closeCountdownStartedAt: null,
+          updatedAt: new Date().toISOString(),
+        };
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: computeTotalVotes(nextState),
+          state: nextState,
+        });
+      }
+
+      if (subAction === 'end_tie_runoff') {
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const nextState = {
+          ...loaded.state,
+          tieRunoffActive: false,
+          tieRunoffIds: [],
+          updatedAt: new Date().toISOString(),
+        };
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: computeTotalVotes(nextState),
+          state: nextState,
+        });
+      }
+
+      if (subAction === 'toggle_qc') {
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const nextState = {
+          ...loaded.state,
+          showQuickCount: Boolean(payload.showQuickCount),
+          updatedAt: new Date().toISOString(),
+        };
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: computeTotalVotes(nextState),
+          state: nextState,
+        });
+      }
+
+      if (subAction === 'toggle_winners') {
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const nextState = {
+          ...loaded.state,
+          showWinnerReveal: Boolean(payload.showWinnerReveal),
+          updatedAt: new Date().toISOString(),
+        };
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: computeTotalVotes(nextState),
+          state: nextState,
+        });
+      }
+
+      if (subAction === 'set_session_info') {
+        const loaded = await readActiveState(supabase);
+        if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
+
+        const nextState = {
+          ...loaded.state,
+          activeSession: String(payload.activeSession || loaded.state.activeSession || 'final_top5_2026').trim(),
+          activeSessionLabel: String(
+            payload.activeSessionLabel || loaded.state.activeSessionLabel || 'Final Top 5'
+          ).trim(),
+          updatedAt: new Date().toISOString(),
+        };
+        const saved = await saveActiveState(supabase, nextState);
+        if (saved.error) return res.status(saved.status).json({ ok: false, error: saved.error });
+        return res.status(200).json({
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: computeTotalVotes(nextState),
+          state: nextState,
+        });
+      }
+
       if (subAction === 'toggle_videos_hidden') {
         const loaded = await readActiveState(supabase);
         if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
@@ -484,8 +730,16 @@ export default async function handler(req, res) {
         const loaded = await readActiveState(supabase);
         if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
 
-        const videos = getMediaList(loaded.state).map((v) => ({ ...v }));
-        const newId = `vid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+        const videos = getMediaList(loaded.state).map((v, i) => ({ ...v, order: v.order ?? i + 1 }));
+        const requestedId = String(payload.id || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '-');
+        const usedIds = new Set(videos.map((v) => String(v.id || '').toUpperCase()));
+        let newId = requestedId;
+        if (!newId || usedIds.has(newId)) {
+          let n = videos.length + 1;
+          while (usedIds.has(`V${String(n).padStart(2, '0')}`)) n += 1;
+          newId = `V${String(n).padStart(2, '0')}`;
+        }
+
         const inputLabel = Object.prototype.hasOwnProperty.call(payload, 'label')
           ? String(payload.label ?? '').trim()
           : '';
@@ -493,6 +747,7 @@ export default async function handler(req, res) {
 
         const rawInput = {
           id: newId,
+          order: Number.parseInt(payload.order, 10) || videos.length + 1,
           title: payload.title ?? '',
           team: payload.team ?? '',
           driveUrl: payload.driveUrl ?? payload.url ?? '',
@@ -501,12 +756,13 @@ export default async function handler(req, res) {
           label: inputLabel || (autoLabel ? `VIDEO #${videos.length + 1}` : ''),
           votes: 0,
         };
-        const cleaned = sanitizeVideoObject(rawInput, newId);
+        const cleaned = sanitizeVideoObject(rawInput, newId, videos.length + 1);
         if (!cleaned) {
           return res.status(400).json({ ok: false, error: 'Data video tidak valid.' });
         }
 
         videos.push(cleaned);
+        videos.sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
         const finalVideos = autoLabel ? renumberAutoLabels(videos, false) : videos;
         const nextState = {
           ...loaded.state,
@@ -528,14 +784,14 @@ export default async function handler(req, res) {
       }
 
       if (subAction === 'edit_video') {
-        const targetId = String(payload.id || '').trim();
+        const targetId = String(payload.id || '').trim().toUpperCase();
         if (!targetId) return res.status(400).json({ ok: false, error: 'ID video wajib diisi.' });
 
         const loaded = await readActiveState(supabase);
         if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
 
-        const videos = getMediaList(loaded.state).map((v) => ({ ...v }));
-        const idx = videos.findIndex((v) => String(v?.id) === targetId);
+        const videos = getMediaList(loaded.state).map((v, i) => ({ ...v, order: v.order ?? i + 1 }));
+        const idx = videos.findIndex((v) => String(v?.id).toUpperCase() === targetId);
         if (idx === -1) {
           return res.status(404).json({ ok: false, error: 'Video yang akan diedit tidak ditemukan.' });
         }
@@ -543,7 +799,8 @@ export default async function handler(req, res) {
         const existing = videos[idx];
         const rawUrl = payload.driveUrl ?? payload.url ?? existing.driveUrl ?? existing.url ?? '';
         const merged = {
-          id: existing.id,
+          id: existing.id, // Primary Key tetap terkunci
+          order: Number.parseInt(payload.order, 10) || existing.order || idx + 1,
           title: payload.title !== undefined ? payload.title : existing.title ?? '',
           team: payload.team !== undefined ? payload.team : existing.team ?? '',
           driveUrl: rawUrl,
@@ -557,10 +814,13 @@ export default async function handler(req, res) {
           merged.label = existing.label;
         }
 
-        videos[idx] = sanitizeVideoObject(merged, existing.id);
+        videos[idx] = sanitizeVideoObject(merged, existing.id, existing.order || idx + 1);
+        videos.sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+        const finalVideos = payload.autoRenumberLabels ? renumberAutoLabels(videos, false) : videos;
+
         const nextState = {
           ...loaded.state,
-          videos,
+          videos: finalVideos,
           updatedAt: new Date().toISOString(),
         };
         syncCandidatesMirror(nextState);
@@ -577,21 +837,21 @@ export default async function handler(req, res) {
       }
 
       if (subAction === 'delete_video') {
-        const targetId = String(payload.id || '').trim();
+        const targetId = String(payload.id || '').trim().toUpperCase();
         if (!targetId) return res.status(400).json({ ok: false, error: 'ID video wajib diisi.' });
 
         const loaded = await readActiveState(supabase);
         if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
 
         const videos = getMediaList(loaded.state);
-        const filtered = videos.filter((v) => String(v?.id) !== targetId);
+        const filtered = videos.filter((v) => String(v?.id).toUpperCase() !== targetId);
         if (filtered.length === videos.length) {
           return res.status(404).json({ ok: false, error: 'Video tidak ditemukan.' });
         }
 
         const finalVideos = payload.autoRenumberLabels
           ? renumberAutoLabels(filtered, false)
-          : filtered;
+          : filtered.map((v, i) => ({ ...v, order: i + 1 }));
 
         const nextState = {
           ...loaded.state,
@@ -613,7 +873,7 @@ export default async function handler(req, res) {
 
       if (subAction === 'reorder_videos') {
         const orderedIds = Array.isArray(payload.orderedIds)
-          ? payload.orderedIds.map((x) => String(x || '').trim()).filter(Boolean)
+          ? payload.orderedIds.map((x) => String(x || '').trim().toUpperCase()).filter(Boolean)
           : [];
         if (orderedIds.length === 0) {
           return res.status(400).json({ ok: false, error: 'Urutan video tidak valid.' });
@@ -623,7 +883,7 @@ export default async function handler(req, res) {
         if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
 
         const videos = getMediaList(loaded.state).map((v) => ({ ...v }));
-        const byId = new Map(videos.map((v) => [String(v.id), v]));
+        const byId = new Map(videos.map((v) => [String(v.id).toUpperCase(), v]));
         const reordered = [];
         const usedIds = new Set();
 
@@ -634,16 +894,17 @@ export default async function handler(req, res) {
           }
         });
         videos.forEach((v) => {
-          const id = String(v.id);
+          const id = String(v.id).toUpperCase();
           if (!usedIds.has(id)) {
             reordered.push(v);
             usedIds.add(id);
           }
         });
 
+        const indexed = reordered.map((v, i) => ({ ...v, order: i + 1 }));
         const finalVideos = payload.autoRenumberLabels
-          ? renumberAutoLabels(reordered, false)
-          : reordered;
+          ? renumberAutoLabels(indexed, false)
+          : indexed;
 
         const nextState = {
           ...loaded.state,
@@ -698,7 +959,7 @@ export default async function handler(req, res) {
         if (loaded.error) return res.status(loaded.status).json({ ok: false, error: loaded.error });
 
         if (payload.preserveVotes === false) {
-          const resetVideos = cleaned.map((v) => ({ ...v, votes: 0 }));
+          const resetVideos = cleaned.map((v, i) => ({ ...v, order: i + 1, votes: 0 }));
           const nextState = {
             ...loaded.state,
             isOpen: false,
@@ -706,6 +967,9 @@ export default async function handler(req, res) {
             showQuickCount: false,
             showWinnerReveal: false,
             countdownStartedAt: null,
+            closeCountdownStartedAt: null,
+            tieRunoffActive: false,
+            tieRunoffIds: [],
             openAt: null,
             videos: resetVideos,
             voters: {},
