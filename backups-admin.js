@@ -1,15 +1,14 @@
 (() => {
-  let config = {
-    getPin: () => '',
-    getCurrentState: () => null,
-    onStateChanged: () => {},
-  };
+  const API_URL = './api/backups';
+  let backupsCache = [];
+  let activePreviewData = null;
 
-  let cachedBackups = [];
-  let activePreviewBackup = null;
+  function $(id) {
+    return document.getElementById(id);
+  }
 
-  function escapeHtml(value) {
-    return String(value ?? '')
+  function escapeHtml(val) {
+    return String(val ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -17,446 +16,124 @@
       .replace(/'/g, '&#39;');
   }
 
-  function csvCell(value) {
-    let text = String(value ?? '');
-    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-    return `"${text.replace(/"/g, '""')}"`;
+  function getPin() {
+    if (window.VotingApp?.getAdminPin) {
+      return String(window.VotingApp.getAdminPin() || '').trim();
+    }
+    return String(sessionStorage.getItem('bca_voting_admin_pin_2026') || '').trim();
   }
 
-  function parseEpoch(raw) {
-    if (typeof raw === 'number' && Number.isFinite(raw)) {
-      return raw > 1e8 && raw < 1e11 ? raw * 1000 : raw;
-    }
-    if (typeof raw === 'string') {
-      const trimmed = raw.trim();
-      if (!trimmed) return 0;
-      if (/^\d+(\.\d+)?$/.test(trimmed)) {
-        const num = Number(trimmed);
-        return num > 1e8 && num < 1e11 ? num * 1000 : num;
-      }
-      const parsed = Date.parse(trimmed);
-      return Number.isFinite(parsed) ? parsed : 0;
-    }
-    return 0;
+  function formatWib(isoStr) {
+    if (!isoStr) return '-';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return String(isoStr);
+    return d.toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
   }
 
-  function formatDateTime(raw) {
-    const epoch = parseEpoch(raw);
-    if (!epoch) return typeof raw === 'string' && raw.trim() ? raw.trim() : '-';
-    try {
-      return `${new Intl.DateTimeFormat('id-ID', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        timeZone: 'Asia/Jakarta',
-      }).format(new Date(epoch))} WIB`;
-    } catch {
-      return String(raw || '-');
+  function showBackupError(msg) {
+    const el = $('backupErrorBanner');
+    if (!el) return;
+    if (!msg) {
+      el.hidden = true;
+      el.textContent = '';
+    } else {
+      el.hidden = false;
+      el.textContent = msg;
     }
   }
 
-  function setBackupError(message) {
-    const banner = document.getElementById('backupErrorBanner');
-    if (banner) {
-      banner.hidden = !message;
-      banner.textContent = message ? `⚠️ ${message}` : '';
-    }
+  function toast(msg) {
+    const container = $('toastContainer');
+    if (!container) return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => el.remove(), 3800);
   }
 
-  async function apiFetch(url, options = {}) {
-    const pin = config.getPin();
-    if (!pin) throw new Error('Masukkan PIN Admin terlebih dahulu.');
-
-    const res = await fetch(url, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-admin-pin': pin,
-        ...(options.headers || {}),
-      },
+  async function apiGet(query = '') {
+    const pin = getPin();
+    if (!pin) throw new Error('PIN Admin belum tersedia.');
+    const res = await fetch(`${API_URL}${query}`, {
+      headers: { 'x-admin-pin': pin },
       cache: 'no-store',
     });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.ok === false) {
-      throw new Error(data.error || `Gagal menghubungi server (${res.status}).`);
+    const data = await res.json();
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || 'Gagal memuat data backup.');
     }
     return data;
   }
 
-  function normalizeCandidatesFromSnapshot(snapshot) {
+  async function apiPost(body) {
+    const pin = getPin();
+    if (!pin) throw new Error('PIN Admin belum tersedia.');
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-pin': pin,
+      },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || 'Operasi backup gagal.');
+    }
+    return data;
+  }
+
+  function getSnapshotVideos(snapshot) {
     if (!snapshot || typeof snapshot !== 'object') return [];
-    const raw = Array.isArray(snapshot.videos) && snapshot.videos.length > 0
-      ? snapshot.videos
-      : Array.isArray(snapshot.candidates)
-      ? snapshot.candidates
-      : [];
+    if (Array.isArray(snapshot.videos) && snapshot.videos.length > 0) return snapshot.videos;
+    if (Array.isArray(snapshot.candidates) && snapshot.candidates.length > 0) return snapshot.candidates;
+    return Array.isArray(snapshot.videos) ? snapshot.videos : [];
+  }
 
-    const scoreMap =
-      snapshot.votes && typeof snapshot.votes === 'object' && !Array.isArray(snapshot.votes)
-        ? snapshot.votes
-        : snapshot.scores && typeof snapshot.scores === 'object' && !Array.isArray(snapshot.scores)
-        ? snapshot.scores
-        : {};
+  function buildAuditRowsFromSnapshot(snapshot) {
+    const videos = getSnapshotVideos(snapshot);
+    const byId = new Map(videos.map((v, i) => [String(v.id || `V${i + 1}`), v]));
+    const logs = Array.isArray(snapshot?.auditLog) ? snapshot.auditLog : [];
 
-    return raw.map((item, idx) => {
-      const id = String(item.id || `vid-${idx + 1}`);
-      const title = String(item.title || item.name || item.label || `Video ${idx + 1}`);
-      const team = String(item.team || item.unit || '');
-      const driveUrl = String(item.driveUrl || item.url || item.link || '');
-      const driveId = String(item.driveId || window.VideoHelpers?.extractDriveId(driveUrl) || '');
-      const votes = Number(item.votes ?? item.score ?? item.count ?? scoreMap[id] ?? 0);
-      return { id, title, team, driveUrl, driveId, votes };
+    return logs.map((entry, idx) => {
+      const vidId = String(entry.videoId || entry.candidateId || '').trim();
+      const vObj = byId.get(vidId);
+      return {
+        no: idx + 1,
+        name: entry.name || entry.nama || '-',
+        role: entry.role || 'REG',
+        unit: entry.unit || entry.divisi || '-',
+        videoId: vidId || '-',
+        videoTitle: vObj ? vObj.title || vObj.label || vidId : entry.videoTitle || vidId || '-',
+        at: entry.at || entry.timestamp || '',
+        deviceInfo: entry.deviceInfo || '-',
+        devId: entry.devId || entry.deviceId || '-',
+        ip: entry.ip || '-',
+      };
     });
   }
 
-  function extractResultsAndLogs(snapshot) {
-    const candidates = normalizeCandidatesFromSnapshot(snapshot);
-    const results = [...candidates].sort((a, b) => b.votes - a.votes);
-    const mediaMap = {};
-    candidates.forEach((c, idx) => {
-      const num = String(idx + 1).padStart(2, '0');
-      mediaMap[c.id] = { title: c.title, label: `#${num} ${c.title}` };
-    });
-
-    const votersRaw = snapshot?.voters;
-    const votersObj =
-      votersRaw && typeof votersRaw === 'object' && !Array.isArray(votersRaw)
-        ? votersRaw
-        : {};
-    const voterEntries = Object.entries(votersObj).filter(
-      ([, v]) => v && typeof v === 'object'
-    );
-    const auditArr = Array.isArray(snapshot?.auditLog)
-      ? snapshot.auditLog
-      : Array.isArray(snapshot?.log)
-      ? snapshot.log
-      : [];
-
-    const matchedVoterKeys = new Set();
-    const logs = [];
-
-    const inferRole = (rawRole, unit) => {
-      const r = String(rawRole || '').trim();
-      if (r) return r;
-      const u = String(unit || '').toLowerCase();
-      if (u.includes('vip') || u.includes('atasan') || u.includes('ceo')) return 'VIP';
-      return 'Peserta';
-    };
-
-    const findMatchingVoter = (devId, videoId, keyHint, epoch) => {
-      if (keyHint && votersObj[keyHint] && typeof votersObj[keyHint] === 'object') {
-        return [keyHint, votersObj[keyHint]];
-      }
-      if (devId && votersObj[devId] && typeof votersObj[devId] === 'object') {
-        return [devId, votersObj[devId]];
-      }
-      return (
-        voterEntries.find(([vk, info]) => {
-          if (matchedVoterKeys.has(vk)) return false;
-          const vDev = String(info.devId || vk.split('#')[0] || '').trim();
-          const vVid = String(info.videoId || info.candidateId || '').trim();
-          const vEpoch = parseEpoch(info.at ?? info.timestamp ?? info.ts);
-          const sameDev = devId && vDev === devId;
-          const sameVid = !videoId || !vVid || vVid === videoId;
-          const closeTime = !epoch || !vEpoch || Math.abs(epoch - vEpoch) < 15000;
-          return sameDev && sameVid && closeTime;
-        }) || null
-      );
-    };
-
-    // 1. Ambil dari auditLog jika ada
-    auditArr.forEach((entry) => {
-      if (!entry || typeof entry !== 'object') return;
-      const devId = String(entry.devId || entry.deviceId || '').trim();
-      const videoId = String(entry.videoId || entry.candidateId || '').trim();
-      const epoch = parseEpoch(entry.at ?? entry.timestamp ?? entry.time ?? entry.ts);
-      const matched = findMatchingVoter(devId, videoId, entry.voterKey, epoch);
-      if (matched) matchedVoterKeys.add(matched[0]);
-      const fb = matched ? matched[1] : {};
-
-      const finalVideoId = videoId || String(fb.videoId || fb.candidateId || '').trim();
-      const finalUnit = String(entry.unit || entry.divisi || fb.unit || '-').trim();
-      const rawTime = entry.at ?? entry.timestamp ?? entry.time ?? entry.ts ?? fb.at ?? fb.timestamp ?? fb.ts ?? 0;
-
-      logs.push({
-        source: 'auditLog',
-        name: String(entry.name || entry.nama || fb.name || '-').trim(),
-        role: inferRole(entry.role || fb.role, finalUnit),
-        unit: finalUnit,
-        videoId: finalVideoId,
-        videoLabel:
-          (finalVideoId && mediaMap[finalVideoId]?.label) ||
-          String(entry.videoTitle || entry.choice || fb.videoTitle || finalVideoId || '-'),
-        rawTime,
-        epoch: parseEpoch(rawTime),
-        deviceInfo: String(entry.deviceInfo || entry.device || fb.deviceInfo || '-').trim(),
-        devId: devId || String(fb.devId || '-').trim(),
-        ip: String(entry.ip || fb.ip || '-').trim(),
-      });
-    });
-
-    // 2. SELALU lanjut baca voters (termasuk saat auditLog kosong [])
-    if (Array.isArray(votersRaw)) {
-      votersRaw.forEach((info, idx) => {
-        if (!info || typeof info !== 'object') return;
-        const videoId = String(info.videoId || info.candidateId || '').trim();
-        const unit = String(info.unit || info.divisi || '-').trim();
-        const rawTime = info.at ?? info.timestamp ?? info.time ?? info.ts ?? 0;
-        logs.push({
-          source: 'voters',
-          name: String(info.name || info.nama || '-').trim(),
-          role: inferRole(info.role, unit),
-          unit,
-          videoId,
-          videoLabel:
-            (videoId && mediaMap[videoId]?.label) ||
-            String(info.videoTitle || info.choice || videoId || '-'),
-          rawTime,
-          epoch: parseEpoch(rawTime),
-          deviceInfo: String(info.deviceInfo || info.device || '-').trim(),
-          devId: String(info.devId || info.deviceId || `row-${idx + 1}`).trim(),
-          ip: String(info.ip || '-').trim(),
-        });
-      });
-    } else {
-      voterEntries.forEach(([entryKey, info]) => {
-        if (matchedVoterKeys.has(entryKey)) return;
-        const devId = String(info.devId || entryKey.split('#')[0] || entryKey).trim();
-        const videoId = String(info.videoId || info.candidateId || '').trim();
-        const unit = String(info.unit || info.divisi || '-').trim();
-        const rawTime = info.at ?? info.timestamp ?? info.time ?? info.ts ?? 0;
-
-        logs.push({
-          source: 'voters',
-          name: String(info.name || info.nama || '-').trim(),
-          role: inferRole(info.role, unit),
-          unit,
-          videoId,
-          videoLabel:
-            (videoId && mediaMap[videoId]?.label) ||
-            String(info.videoTitle || info.choice || videoId || '-'),
-          rawTime,
-          epoch: parseEpoch(rawTime),
-          deviceInfo: String(info.deviceInfo || info.device || '-').trim(),
-          devId: devId || '-',
-          ip: String(info.ip || '-').trim(),
-        });
-      });
-    }
-
-    logs.sort((a, b) => b.epoch - a.epoch);
-    return { results, logs };
-  }
-
-  function buildNextSessionState(currentState, candidateList, sessionKey, sessionLabel) {
-    const cleanVideos = candidateList.map((v, idx) => ({
-      id: v.id || `vid-${idx + 1}`,
-      title: v.title || `Video ${idx + 1}`,
-      team: v.team || '',
-      driveUrl: v.driveUrl || '',
-      driveId: v.driveId || '',
-      votes: 0,
-    }));
-
-    const next = {
-      ...(currentState || {}),
-      activeSession: sessionKey,
-      activeSessionLabel: sessionLabel,
-      isOpen: false,
-      status: 'closed',
-      showQuickCount: false,
-      showWinnerReveal: false,
-      countdownStartedAt: null,
-      openAt: null,
-      mode: 'employee',
-      maxVotes: 1,
-      videos: cleanVideos,
-      voters: {},
-      auditLog: [],
-      resetCounts: {},
-    };
-
-    if (Array.isArray(currentState?.candidates)) {
-      next.candidates = cleanVideos.map((v) => ({
-        id: v.id,
-        title: v.title,
-        team: v.team,
-        url: v.driveUrl,
-        votes: 0,
-      }));
-    }
-
-    return next;
-  }
-
-  function renderSourceDropdown() {
-    const select = document.getElementById('backupSourceSelect');
-    if (!select) return;
-
-    if (cachedBackups.length === 0) {
-      select.innerHTML = '<option value="">Belum ada arsip tersimpan</option>';
-      return;
-    }
-
-    const previous = select.value;
-    select.innerHTML = cachedBackups
-      .map((item) => {
-        const text = `${item.session_label} (${item.candidate_count} video, ${item.voter_count} suara) — ${item.session_key}`;
-        return `<option value="${escapeHtml(item.id)}">${escapeHtml(text)}</option>`;
-      })
-      .join('');
-
-    if (previous && cachedBackups.some((b) => b.id === previous)) {
-      select.value = previous;
-    } else {
-      const prelim = cachedBackups.find((b) => b.session_key === 'backup_preliminary_2026');
-      const seventeen = cachedBackups.find((b) => Number(b.candidate_count) >= 17 && !b.is_auto_safety);
-      if (prelim) select.value = prelim.id;
-      else if (seventeen) select.value = seventeen.id;
-    }
-  }
-
-  function renderTable() {
-    const tbody = document.getElementById('backupListBody');
-    if (!tbody) return;
-
-    if (cachedBackups.length === 0) {
-      tbody.innerHTML =
-        '<tr><td colspan="5" class="text-center muted-text">Belum ada arsip sesi tersimpan.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = cachedBackups
-      .map((item) => {
-        const badge = item.is_auto_safety
-          ? '<span class="bk-badge bk-badge-auto">AUTO</span>'
-          : '<span class="bk-badge bk-badge-main">ARSIP</span>';
-        return `
-          <tr>
-            <td>
-              <div><strong>${escapeHtml(item.session_label)}</strong>${badge}</div>
-              <small class="muted-text">${escapeHtml(item.session_key)}</small>
-            </td>
-            <td>${Number(item.candidate_count || 0)}</td>
-            <td>${Number(item.voter_count || 0)}</td>
-            <td><small>${escapeHtml(formatDateTime(item.archived_at))}</small></td>
-            <td class="bk-actions">
-              <button type="button" class="btn btn-ghost btn-sm" data-bk-action="view" data-id="${escapeHtml(item.id)}">Lihat</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-bk-action="csv" data-id="${escapeHtml(item.id)}">CSV</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-bk-action="json" data-id="${escapeHtml(item.id)}">JSON</button>
-              <button type="button" class="btn btn-danger btn-sm" data-bk-action="restore" data-id="${escapeHtml(item.id)}" data-label="${escapeHtml(item.session_label)}">Restore</button>
-            </td>
-          </tr>
-        `;
-      })
-      .join('');
-  }
-
-  function renderPreviewContent(backup, filterText = '') {
-    const bodyEl = document.getElementById('backupPreviewBody');
-    if (!bodyEl) return;
-
-    const { results, logs } = extractResultsAndLogs(backup.snapshot_state);
-    const q = String(filterText || '').trim().toLowerCase();
-
-    const filteredLogs = q
-      ? logs.filter((l) =>
-          [l.name, l.role, l.unit, l.videoLabel, l.deviceInfo, l.devId, l.ip]
-            .join(' ')
-            .toLowerCase()
-            .includes(q)
-        )
-      : logs;
-
-    const resultRows = results.length
-      ? results
-          .map(
-            (r, i) => `
-          <tr>
-            <td>#${i + 1}</td>
-            <td>${escapeHtml(r.title)}</td>
-            <td>${escapeHtml(r.team || '-')}</td>
-            <td class="text-right"><strong>${r.votes}</strong></td>
-          </tr>`
-          )
-          .join('')
-      : '<tr><td colspan="4" class="text-center muted-text">Tidak ada kandidat di arsip ini. Unduh JSON untuk cek isi mentah.</td></tr>';
-
-    const logRows = filteredLogs.length
-      ? filteredLogs
-          .map((l, i) => {
-            const isVip = String(l.role || '').toUpperCase().includes('VIP');
-            const roleHtml = isVip
-              ? '<span class="bk-badge bk-badge-auto" style="margin-left:0;">👑 VIP</span>'
-              : `<span class="muted-text">${escapeHtml(l.role || 'Peserta')}</span>`;
-            const shortDev = l.devId.length > 12 ? `${l.devId.slice(0, 12)}…` : l.devId;
-            return `
-              <tr>
-                <td>${i + 1}</td>
-                <td><strong>${escapeHtml(l.name)}</strong></td>
-                <td>${roleHtml}</td>
-                <td>${escapeHtml(l.unit)}</td>
-                <td>${escapeHtml(l.videoLabel)}</td>
-                <td><small>${escapeHtml(formatDateTime(l.rawTime))}</small></td>
-                <td><small class="muted-text">${escapeHtml(l.deviceInfo)}</small></td>
-                <td><small class="muted-text" title="${escapeHtml(l.devId)}">${escapeHtml(shortDev)}</small></td>
-                <td><small><code>${escapeHtml(l.ip)}</code></small></td>
-              </tr>`;
+  function downloadCsv(filename, rows) {
+    const csv = rows
+      .map((r) =>
+        r
+          .map((cell) => {
+            const s = String(cell ?? '');
+            return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
           })
-          .join('')
-      : '<tr><td colspan="9" class="text-center muted-text">Tidak ada entri audit log yang cocok.</td></tr>';
-
-    bodyEl.innerHTML = `
-      <h4 class="sub-heading">Rekap Skor Akhir (${results.length} video)</h4>
-      <div class="table-scroll">
-        <table class="data-table">
-          <thead><tr><th>Rank</th><th>Video</th><th>Tim / Unit</th><th class="text-right">Suara</th></tr></thead>
-          <tbody>${resultRows}</tbody>
-        </table>
-      </div>
-      <h4 class="sub-heading" style="margin-top: 18px;">Audit Log Pemilih Lengkap (${filteredLogs.length} / ${logs.length} entri)</h4>
-      <div class="table-scroll">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Nama</th>
-              <th>Role</th>
-              <th>Unit</th>
-              <th>Pilihan Video</th>
-              <th>Waktu (WIB)</th>
-              <th>Perangkat / OS</th>
-              <th>Device ID</th>
-              <th>IP Address</th>
-            </tr>
-          </thead>
-          <tbody>${logRows}</tbody>
-        </table>
-      </div>
-    `;
-  }
-
-  function openPreviewModal(backup) {
-    activePreviewBackup = backup;
-    const modal = document.getElementById('backupPreviewModal');
-    const titleEl = document.getElementById('backupPreviewTitle');
-    const metaEl = document.getElementById('backupPreviewMeta');
-    const filterEl = document.getElementById('backupPreviewFilter');
-    if (!modal) return;
-
-    titleEl.textContent = `Callback Arsip: ${backup.session_label}`;
-    metaEl.textContent = `Kode: ${backup.session_key} • Diarsipkan: ${formatDateTime(backup.archived_at)} • Mode Read-Only (voting aktif tidak berubah)`;
-    if (filterEl) filterEl.value = '';
-    renderPreviewContent(backup, '');
-    modal.hidden = false;
-  }
-
-  function downloadFile(filename, content, mimeType) {
-    const blob = new Blob([content], { type: mimeType });
+          .join(',')
+      )
+      .join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -467,233 +144,332 @@
     URL.revokeObjectURL(url);
   }
 
-  function exportCsv(backup) {
-    const { results, logs } = extractResultsAndLogs(backup.snapshot_state);
-    const lines = [
-      ['ARSIP SESI', backup.session_label, backup.session_key, formatDateTime(backup.archived_at)].map(csvCell).join(','),
-      '',
-      ['RANK', 'VIDEO', 'TIM / UNIT', 'TOTAL SUARA'].map(csvCell).join(','),
-      ...results.map((r, i) => [i + 1, r.title, r.team || '-', r.votes].map(csvCell).join(',')),
-      '',
-      ['NO', 'WAKTU_WIB', 'NAMA', 'ROLE', 'UNIT', 'PILIHAN_VIDEO', 'PERANGKAT_OS', 'DEVICE_ID', 'IP_ADDRESS', 'SUMBER_DATA'].map(csvCell).join(','),
-      ...logs.map((l, i) =>
-        [
-          i + 1,
-          formatDateTime(l.rawTime),
-          l.name,
-          l.role,
-          l.unit,
-          l.videoLabel,
-          l.deviceInfo,
-          l.devId,
-          l.ip,
-          l.source,
-        ]
-          .map(csvCell)
-          .join(',')
-      ),
-    ];
-    downloadFile(`backup-${backup.session_key}.csv`, `\uFEFF${lines.join('\r\n')}`, 'text/csv;charset=utf-8;');
-  }
+  function renderBackupsTable() {
+    const body = $('backupListBody');
+    const select = $('backupSourceSelect');
+    if (!body) return;
 
-  async function loadList() {
-    try {
-      const data = await apiFetch('/api/backups');
-      cachedBackups = data.backups || [];
-      setBackupError('');
-      renderTable();
-      renderSourceDropdown();
-      return cachedBackups;
-    } catch (err) {
-      setBackupError(err.message);
-      const tbody = document.getElementById('backupListBody');
-      if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="5" class="text-center" style="color:#fca5a5;">Gagal memuat backup: ${escapeHtml(err.message)}</td></tr>`;
-      }
-      throw err;
-    }
-  }
-
-  async function archiveAndSwitchFromSource(mode) {
-    const select = document.getElementById('backupSourceSelect');
-    const sourceId = select?.value;
-    if (!sourceId) {
-      alert('Pilih dulu arsip sumber video di dropdown.');
-      return;
-    }
-
-    const detail = await apiFetch(`/api/backups?id=${encodeURIComponent(sourceId)}`);
-    const candidates = normalizeCandidatesFromSnapshot(detail.backup.snapshot_state);
-    if (candidates.length === 0) {
-      alert('Arsip yang dipilih tidak berisi daftar video.');
-      return;
-    }
-
-    let pickedVideos;
-    let defaultArchiveKey;
-    let defaultArchiveLabel;
-    let targetSessionKey;
-    let targetSessionLabel;
-
-    const currentState = config.getCurrentState() || {};
-    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-
-    if (mode === 'top5') {
-      pickedVideos = [...candidates].sort((a, b) => b.votes - a.votes).slice(0, 5);
-      defaultArchiveKey = `${currentState.activeSession || 'before_final_top5'}_${stamp}`;
-      defaultArchiveLabel = currentState.activeSessionLabel || 'Arsip Sebelum Final Top 5';
-      targetSessionKey = 'final_top5_2026';
-      targetSessionLabel = 'Sesi 2 — Final Top 5 (Juara 1, 2, 3)';
+    if (!backupsCache.length) {
+      body.innerHTML = `<tr><td colspan="5" class="text-center muted-text">Belum ada arsip di tabel <code>voting_backups</code>.</td></tr>`;
     } else {
-      pickedVideos = candidates;
-      defaultArchiveKey = `${currentState.activeSession || 'final_top5'}_${stamp}`;
-      defaultArchiveLabel = currentState.activeSessionLabel || 'Sesi 2 — Final Top 5 (Juara 1, 2, 3)';
-      targetSessionKey = 'best_video_2026';
-      targetSessionLabel = `Sesi 3 — Best Video (${pickedVideos.length} Video)`;
+      body.innerHTML = backupsCache
+        .map((bk) => {
+          const badge = bk.is_auto_safety
+            ? '<span class="bk-badge bk-badge-auto">AUTO</span>'
+            : '<span class="bk-badge bk-badge-main">ARSIP</span>';
+          return `
+            <tr>
+              <td>
+                <strong>${escapeHtml(bk.session_label || bk.session_key)}</strong>${badge}
+                <div class="muted-text"><code>${escapeHtml(bk.session_key)}</code></div>
+              </td>
+              <td>${Number(bk.candidate_count || 0)}</td>
+              <td><strong>${Number(bk.voter_count || 0)}</strong></td>
+              <td>${escapeHtml(formatWib(bk.archived_at))}</td>
+              <td>
+                <div class="bk-actions">
+                  <button type="button" class="btn btn-primary btn-sm" data-bk-view="${escapeHtml(bk.id)}">Lihat</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-bk-csv="${escapeHtml(bk.id)}">CSV</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-bk-json="${escapeHtml(bk.id)}">JSON</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-bk-restore="${escapeHtml(bk.id)}" data-bk-label="${escapeHtml(bk.session_label || bk.session_key)}">Restore</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
     }
 
-    const archiveKey = prompt(
-      'Masukkan KODE ARSIP UNIK untuk membackup sesi aktif sekarang sebelum pindah:\n(Jangan samakan dengan arsip lama agar tidak tertimpa)',
-      defaultArchiveKey
-    );
-    if (!archiveKey || !archiveKey.trim()) return;
-
-    if (cachedBackups.some((b) => b.session_key === archiveKey.trim())) {
-      const overwriteOk = confirm(
-        `Kode "${archiveKey.trim()}" SUDAH ADA di tabel backup!\nDisarankan memakai kode unik baru agar arsip lama tidak tertimpa.\nTetap lanjut?`
-      );
-      if (!overwriteOk) return;
+    if (select) {
+      const prevVal = select.value;
+      select.innerHTML =
+        `<option value="">-- Pilih arsip sumber daftar video --</option>` +
+        backupsCache
+          .map(
+            (bk) =>
+              `<option value="${escapeHtml(bk.id)}">${escapeHtml(
+                `${bk.session_label || bk.session_key} (${bk.candidate_count || 0} video, ${bk.voter_count || 0} suara)`
+              )}</option>`
+          )
+          .join('');
+      if (prevVal && backupsCache.some((b) => String(b.id) === prevVal)) {
+        select.value = prevVal;
+      }
     }
 
-    const archiveLabel = prompt(
-      'Masukkan LABEL ARSIP untuk sesi yang sedang dibackup:',
-      defaultArchiveLabel
-    );
-    if (!archiveLabel || !archiveLabel.trim()) return;
-
-    const ok = confirm(
-      `Konfirmasi pindah sesi:\n\n` +
-        `1. Sesi aktif sekarang dibackup permanen sebagai "${archiveKey.trim()}"\n` +
-        `2. Sesi baru menjadi "${targetSessionLabel}" (${pickedVideos.length} video)\n` +
-        `3. Semua skor direset ke 0, daftar pemilih dikosongkan, status DITUTUP.\n\nLanjutkan?`
-    );
-    if (!ok) return;
-
-    const nextState = buildNextSessionState(currentState, pickedVideos, targetSessionKey, targetSessionLabel);
-
-    const res = await apiFetch('/api/backups', {
-      method: 'POST',
-      body: JSON.stringify({
-        action: 'archive_and_switch',
-        sessionKey: archiveKey.trim(),
-        sessionLabel: archiveLabel.trim(),
-        nextState,
-      }),
+    body.querySelectorAll('[data-bk-view]').forEach((btn) => {
+      btn.addEventListener('click', () => openBackupPreview(btn.getAttribute('data-bk-view')));
     });
-
-    await loadList();
-    config.onStateChanged();
-    alert(`Berhasil! Sesi lama tersimpan di "${res.session_key}" (${res.voter_count} suara). Sesi "${targetSessionLabel}" sudah siap dalam status DITUTUP untuk kamu cek.`);
+    body.querySelectorAll('[data-bk-csv]').forEach((btn) => {
+      btn.addEventListener('click', () => exportBackupCsv(btn.getAttribute('data-bk-csv')));
+    });
+    body.querySelectorAll('[data-bk-json]').forEach((btn) => {
+      btn.addEventListener('click', () => exportBackupJson(btn.getAttribute('data-bk-json')));
+    });
+    body.querySelectorAll('[data-bk-restore]').forEach((btn) => {
+      btn.addEventListener('click', () =>
+        restoreBackup(btn.getAttribute('data-bk-restore'), btn.getAttribute('data-bk-label'))
+      );
+    });
   }
 
-  let eventsBound = false;
+  async function loadBackups() {
+    showBackupError('');
+    try {
+      const data = await apiGet('');
+      backupsCache = Array.isArray(data.backups) ? data.backups : [];
+      renderBackupsTable();
+    } catch (err) {
+      showBackupError(err.message);
+    }
+  }
 
-  function bindEvents() {
-    if (eventsBound) return;
-    eventsBound = true;
+  async function openBackupPreview(id) {
+    try {
+      const data = await apiGet(`?id=${encodeURIComponent(id)}`);
+      const bk = data.backup;
+      activePreviewData = bk;
+      $('backupPreviewTitle').textContent = `Callback: ${bk.session_label || bk.session_key}`;
+      $('backupPreviewMeta').textContent = `Kode: ${bk.session_key} • Diarsipkan: ${formatWib(bk.archived_at)} • ${
+        bk.candidate_count || 0
+      } video • ${bk.voter_count || 0} suara`;
+      $('backupPreviewFilter').value = '';
+      renderPreviewBody('');
+      $('backupPreviewModal').hidden = false;
+    } catch (err) {
+      toast(err.message);
+    }
+  }
 
-    document.getElementById('backupListBody')?.addEventListener('click', async (event) => {
-      const btn = event.target.closest('button[data-bk-action]');
-      if (!btn) return;
-      const action = btn.dataset.bkAction;
-      const id = btn.dataset.id;
+  function renderPreviewBody(filterText) {
+    const bodyEl = $('backupPreviewBody');
+    if (!bodyEl || !activePreviewData) return;
+    const snap = activePreviewData.snapshot_state || {};
+    const videos = getSnapshotVideos(snap);
+    const auditRows = buildAuditRowsFromSnapshot(snap);
+    const q = String(filterText || '').trim().toLowerCase();
 
-      try {
-        if (action === 'view' || action === 'csv' || action === 'json') {
-          const detail = await apiFetch(`/api/backups?id=${encodeURIComponent(id)}`);
-          if (action === 'view') openPreviewModal(detail.backup);
-          if (action === 'csv') exportCsv(detail.backup);
-          if (action === 'json') {
-            downloadFile(
-              `backup-${detail.backup.session_key}.json`,
-              JSON.stringify(detail.backup, null, 2),
-              'application/json;charset=utf-8;'
-            );
-          }
-        } else if (action === 'restore') {
-          const typed = prompt(
-            `PERINGATAN RESTORE:\nData aktif sekarang akan di-auto-backup dulu, lalu digantikan oleh arsip "${btn.dataset.label}" dalam kondisi DITUTUP.\n\nKetik RESTORE untuk lanjut:`
-          );
-          if (typed !== 'RESTORE') return;
-          await apiFetch('/api/backups', {
-            method: 'POST',
-            body: JSON.stringify({ action: 'restore', backupId: id }),
-          });
-          await loadList();
-          config.onStateChanged();
-          alert('Restore berhasil! Cek hasilnya sebelum membuka voting kembali.');
-        }
-      } catch (err) {
-        alert(`Gagal: ${err.message}`);
-      }
-    });
+    const filteredAudit = q
+      ? auditRows.filter((r) =>
+          `${r.name} ${r.role} ${r.unit} ${r.videoId} ${r.videoTitle} ${r.deviceInfo} ${r.ip}`
+            .toLowerCase()
+            .includes(q)
+        )
+      : auditRows;
 
-    document.getElementById('btnRefreshBackups')?.addEventListener('click', () => {
-      loadList().catch((err) => alert(err.message));
-    });
+    const videoTable = `
+      <h4 class="sub-heading">Rekap Video &amp; Suara</h4>
+      <div class="table-scroll" style="max-height:220px; margin-bottom:14px;">
+        <table class="data-table">
+          <thead><tr><th>ID Video</th><th>Video</th><th>Tim</th><th class="text-right">Suara</th></tr></thead>
+          <tbody>
+            ${videos
+              .map(
+                (v) => `
+              <tr>
+                <td><span class="pk-badge">${escapeHtml(v.id || '-')}</span></td>
+                <td>${escapeHtml(v.title || v.label || '-')}</td>
+                <td>${escapeHtml(v.team || '-')}</td>
+                <td class="text-right"><strong>${Number(v.votes || 0)}</strong></td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
 
-    document.getElementById('btnArchiveCurrent')?.addEventListener('click', async () => {
-      const keyEl = document.getElementById('backupKeyInput');
-      const labelEl = document.getElementById('backupLabelInput');
-      const key = keyEl?.value?.trim();
-      const label = labelEl?.value?.trim();
-      if (!key || !label) {
-        alert('Isi Kode Arsip Unik dan Label Arsip terlebih dahulu.');
+    const auditTable = `
+      <h4 class="sub-heading">Audit Log Pemilih (${filteredAudit.length} entri)</h4>
+      <div class="table-scroll" style="max-height:280px;">
+        <table class="data-table">
+          <thead>
+            <tr><th>#</th><th>Nama</th><th>Role</th><th>Unit</th><th>ID Video</th><th>Video</th><th>Waktu (WIB)</th><th>Perangkat</th><th>IP</th></tr>
+          </thead>
+          <tbody>
+            ${
+              filteredAudit.length
+                ? filteredAudit
+                    .map(
+                      (r) => `
+                  <tr>
+                    <td>${r.no}</td>
+                    <td>${escapeHtml(r.name)}</td>
+                    <td>${escapeHtml(r.role)}</td>
+                    <td>${escapeHtml(r.unit)}</td>
+                    <td><span class="pk-badge">${escapeHtml(r.videoId)}</span></td>
+                    <td>${escapeHtml(r.videoTitle)}</td>
+                    <td>${escapeHtml(formatWib(r.at))}</td>
+                    <td>${escapeHtml(r.deviceInfo)}</td>
+                    <td>${escapeHtml(r.ip)}</td>
+                  </tr>`
+                    )
+                    .join('')
+                : `<tr><td colspan="9" class="text-center muted-text">Tidak ada entri cocok.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    bodyEl.innerHTML = videoTable + auditTable;
+  }
+
+  async function exportBackupCsv(id) {
+    try {
+      const data = await apiGet(`?id=${encodeURIComponent(id)}`);
+      const bk = data.backup;
+      const rows = [
+        ['No', 'Nama', 'Role', 'Unit', 'ID Video', 'Pilihan Video', 'Waktu WIB', 'Perangkat', 'Device ID', 'IP'],
+      ];
+      buildAuditRowsFromSnapshot(bk.snapshot_state).forEach((r) => {
+        rows.push([
+          r.no,
+          r.name,
+          r.role,
+          r.unit,
+          r.videoId,
+          r.videoTitle,
+          formatWib(r.at),
+          r.deviceInfo,
+          r.devId,
+          r.ip,
+        ]);
+      });
+      downloadCsv(`${bk.session_key || 'backup'}_audit.csv`, rows);
+      toast('CSV backup berhasil diunduh.');
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  async function exportBackupJson(id) {
+    try {
+      const data = await apiGet(`?id=${encodeURIComponent(id)}`);
+      const bk = data.backup;
+      const blob = new Blob([JSON.stringify(bk, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${bk.session_key || 'backup'}_snapshot.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast('JSON backup berhasil diunduh.');
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  async function restoreBackup(id, label) {
+    if (!confirm(`Restore sesi aktif menjadi arsip "${label}"?`)) return;
+    try {
+      await apiPost({ action: 'restore', backupId: id });
+      toast('Backup berhasil di-restore!');
+      await loadBackups();
+      await window.VotingApp?.refreshAll?.();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  async function archiveCurrent() {
+    const key = String($('backupKeyInput')?.value || '').trim();
+    const label = String($('backupLabelInput')?.value || '').trim();
+    if (!key || !label) {
+      toast('Isi Kode Arsip Unik dan Label Arsip terlebih dahulu.');
+      return;
+    }
+    try {
+      await apiPost({ action: 'archive', sessionKey: key, sessionLabel: label });
+      toast('Sesi aktif berhasil di-backup!');
+      $('backupKeyInput').value = '';
+      $('backupLabelInput').value = '';
+      await loadBackups();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  async function switchFromArchive(mode) {
+    const sourceId = String($('backupSourceSelect')?.value || '').trim();
+    if (!sourceId) {
+      toast('Pilih arsip sumber daftar video terlebih dahulu.');
+      return;
+    }
+    try {
+      const data = await apiGet(`?id=${encodeURIComponent(sourceId)}`);
+      const srcVideos = getSnapshotVideos(data.backup?.snapshot_state);
+      if (!srcVideos.length) {
+        toast('Arsip terpilih tidak memiliki daftar video.');
         return;
       }
-      try {
-        const res = await apiFetch('/api/backups', {
-          method: 'POST',
-          body: JSON.stringify({ action: 'archive', sessionKey: key, sessionLabel: label }),
-        });
-        if (keyEl) keyEl.value = '';
-        if (labelEl) labelEl.value = '';
-        await loadList();
-        alert(`Arsip "${res.session_key}" berhasil disimpan permanen (${res.voter_count} suara).`);
-      } catch (err) {
-        alert(`Gagal backup: ${err.message}`);
+
+      let nextVideos;
+      let sessionKey;
+      let sessionLabel;
+      if (mode === 'top5') {
+        nextVideos = [...srcVideos]
+          .sort((a, b) => (Number(b.votes) || 0) - (Number(a.votes) || 0))
+          .slice(0, 5)
+          .map((v, i) => ({ ...v, order: i + 1, votes: 0 }));
+        sessionKey = `final_top5_${Date.now()}`;
+        sessionLabel = 'Sesi 2 — Final Top 5 (Juara 1, 2, 3)';
+      } else {
+        nextVideos = srcVideos.map((v, i) => ({ ...v, order: i + 1, votes: 0 }));
+        sessionKey = `best_video_${Date.now()}`;
+        sessionLabel = `Sesi 3 — Best Video (${nextVideos.length} Video)`;
       }
-    });
 
-    document.getElementById('btnLoadTop5FromArchive')?.addEventListener('click', () => {
-      archiveAndSwitchFromSource('top5').catch((err) => alert(`Gagal pindah sesi: ${err.message}`));
-    });
+      const nextState = {
+        activeSession: sessionKey,
+        activeSessionLabel: sessionLabel,
+        isOpen: false,
+        status: 'closed',
+        showQuickCount: false,
+        showWinnerReveal: false,
+        videosHidden: false,
+        countdownStartedAt: null,
+        closeCountdownStartedAt: null,
+        tieRunoffActive: false,
+        tieRunoffIds: [],
+        openAt: null,
+        videos: nextVideos,
+        voters: {},
+        auditLog: [],
+        resetCounts: {},
+        updatedAt: new Date().toISOString(),
+      };
 
-    document.getElementById('btnSwitchBestVideo')?.addEventListener('click', () => {
-      archiveAndSwitchFromSource('all').catch((err) => alert(`Gagal pindah sesi: ${err.message}`));
-    });
+      const stamp = Date.now();
+      await apiPost({
+        action: 'archive_and_switch',
+        sessionKey: `archive_before_switch_${stamp}`,
+        sessionLabel: `Backup Otomatis Sebelum Pindah ke ${sessionLabel}`,
+        nextState,
+      });
 
-    document.getElementById('btnBackupModalCsv')?.addEventListener('click', () => {
-      if (activePreviewBackup) exportCsv(activePreviewBackup);
-    });
+      toast(`Berhasil pindah ke ${sessionLabel}!`);
+      await loadBackups();
+      await window.VotingApp?.refreshAll?.();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
 
-    document.getElementById('btnCloseBackupModal')?.addEventListener('click', () => {
-      const modal = document.getElementById('backupPreviewModal');
-      if (modal) modal.hidden = true;
-      activePreviewBackup = null;
-    });
-
-    document.getElementById('backupPreviewFilter')?.addEventListener('input', (e) => {
-      if (activePreviewBackup) {
-        renderPreviewContent(activePreviewBackup, e.target.value);
-      }
+  function bindBackupEvents() {
+    $('btnRefreshBackups')?.addEventListener('click', loadBackups);
+    $('btnArchiveCurrent')?.addEventListener('click', archiveCurrent);
+    $('btnLoadTop5FromArchive')?.addEventListener('click', () => switchFromArchive('top5'));
+    $('btnSwitchBestVideo')?.addEventListener('click', () => switchFromArchive('all'));
+    $('btnCloseBackupModal')?.addEventListener('click', () => ($('backupPreviewModal').hidden = true));
+    $('backupPreviewFilter')?.addEventListener('input', (e) => renderPreviewBody(e.target.value));
+    $('btnBackupModalCsv')?.addEventListener('click', () => {
+      if (activePreviewData?.id) exportBackupCsv(activePreviewData.id);
     });
   }
 
-  function init(userConfig) {
-    config = { ...config, ...userConfig };
-    bindEvents();
-  }
-
-  window.BackupAdmin = { init, loadList };
+  window.BackupAdmin = { loadBackups };
+  bindBackupEvents();
 })();
