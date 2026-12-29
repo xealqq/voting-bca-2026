@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./audit-panel.css?v=20261229" />
   <link rel="stylesheet" href="./style.css?v=20261229" />
 </head>
-<body data-theme="dark">
+<body data-theme="light">
   <div class="retro-bg" aria-hidden="true"></div>
   <!-- Kanvas animasi halftone cyan (aktif otomatis saat Tema Terang) -->
   <canvas id="halftoneCanvas" class="halftone-canvas" aria-hidden="true"></canvas>
@@ -32,7 +32,7 @@
       <div class="header-actions">
         <span class="status-pill status-closed" id="statusBadge">DITUTUP</span>
         <span class="stat-pill" id="totalVotesBadge">0 Suara</span>
-        <button type="button" class="btn btn-ghost btn-sm btn-theme-toggle" id="btnThemeToggle" title="Ganti tema terang / gelap">☀️ Terang</button>
+        <button type="button" class="btn btn-ghost btn-sm btn-theme-toggle" id="btnThemeToggle" title="Ganti tema terang / gelap">🌙 Gelap</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btnOpenQr">QR Scan</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btnProjector">Proyektor</button>
       </div>
@@ -228,7 +228,6 @@
       </div>
 
       <div id="adminDashboard" hidden>
-        <!-- Kontrol Utama -->
         <div class="card">
           <div class="panel-header">
             <div>
@@ -247,7 +246,6 @@
             <button type="button" class="btn btn-danger" id="btnResetVotesOnly">Reset Suara Sesi Ini (Auto-Backup)</button>
           </div>
 
-          <!-- Kontrol Countdown Penutupan Voting Global (Wajib suara > 0) -->
           <div class="bk-box close-cd-admin-box">
             <h3 class="sub-heading">⏱ Countdown Sesi Tutup Voting (Sinkronisasi Global)</h3>
             <p class="muted-text">Waktu tutup disimpan di server agar seluruh perangkat melihat hitung mundur yang sama dan voting otomatis ditutup saat habis. <strong>Tidak dapat dijalankan jika total suara masih 0.</strong></p>
@@ -268,7 +266,6 @@
             <p class="muted-text" id="closeCountdownAdminNote"></p>
           </div>
 
-          <!-- Pengaturan Mode Drive Embed KHUSUS ADMIN -->
           <div class="bk-box admin-drive-box">
             <div class="panel-header" style="margin-bottom: 0; align-items: center;">
               <div>
@@ -294,7 +291,6 @@
           </div>
         </div>
 
-        <!-- Deteksi Seri & Adu Ulang (Tie-Breaker / Runoff) -->
         <div class="card" id="adminTieCard" style="margin-top: 18px;">
           <div class="panel-header" style="margin-bottom: 8px;">
             <div>
@@ -306,7 +302,6 @@
           <div id="adminTieButtons" class="btn-group" style="margin-top: 8px;"></div>
         </div>
 
-        <!-- Tambah & Kelola Video Peserta (Khusus Admin) -->
         <div class="card" style="margin-top: 18px;">
           <div class="panel-header">
             <div>
@@ -379,12 +374,11 @@
           </details>
         </div>
 
-        <!-- Backup & Callback Permanen -->
         <div class="card" style="margin-top: 18px;">
           <div class="panel-header">
             <div>
               <h2 class="section-heading">Riwayat Backup &amp; Callback Sesi</h2>
-              <p class="muted-text">Setiap sesi disimpan terpisah di tabel permanen <code>voting_backups</code> (anti-timpa). Gunakan tombol <strong>Lihat / CSV / JSON</strong> untuk bukti keadilan lengkap dengan IP, Role VIP, dan jam WIB tanpa mengganggu voting live.</p>
+              <p class="muted-text">Setiap sesi disimpan terpisah di tabel permanen <code>voting_backups</code> (anti-timpa).</p>
             </div>
             <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshBackups">Muat Ulang Arsip</button>
           </div>
@@ -409,18 +403,14 @@
           <div class="bk-box">
             <h3 class="sub-heading">B. Pindah Sesi Otomatis (Backup Dulu → Muat Kandidat dari Arsip)</h3>
             <div class="field">
-              <label for="backupSourceSelect">Pilih Sumber Daftar Video (mis. <code>best_videoceo_2026</code> / 17 Video):</label>
+              <label for="backupSourceSelect">Pilih Sumber Daftar Video:</label>
               <select id="backupSourceSelect">
                 <option value="">-- Muat ulang daftar arsip --</option>
               </select>
             </div>
             <div class="btn-group" style="margin-top: 10px;">
-              <button type="button" class="btn btn-ghost btn-sm" id="btnLoadTop5FromArchive">
-                Ambil Top 5 dari Arsip → Sesi Final Top 5
-              </button>
-              <button type="button" class="btn btn-accent btn-sm" id="btnSwitchBestVideo">
-                Backup Sesi Aktif → Muat Semua Video (17 Video Best Video)
-              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnLoadTop5FromArchive">Ambil Top 5 dari Arsip → Sesi Final Top 5</button>
+              <button type="button" class="btn btn-accent btn-sm" id="btnSwitchBestVideo">Backup Sesi Aktif → Muat Semua Video (17 Video Best Video)</button>
             </div>
           </div>
 
@@ -444,12 +434,11 @@
           </div>
         </div>
 
-        <!-- Audit Log Live -->
         <div class="card" style="margin-top: 18px;">
           <div class="panel-header">
             <div>
               <h2 class="section-heading">Audit Log Pemilih (Live Sesi Aktif)</h2>
-              <p class="muted-text" id="liveAuditCount">Daftar lengkap suara yang masuk pada sesi aktif saat ini (gabungan auditLog &amp; voters).</p>
+              <p class="muted-text" id="liveAuditCount">Daftar lengkap suara yang masuk pada sesi aktif saat ini.</p>
             </div>
             <div class="panel-header-actions">
               <input type="search" id="auditSearchInput" class="search-input" placeholder="Cari nama / ID / VIP / unit / IP..." />
@@ -494,7 +483,6 @@
     </div>
   </footer>
 
-  <!-- Overlay Countdown Global (Buka atau Tutup Voting) -->
   <div id="countdownOverlay" class="countdown-overlay" hidden>
     <div class="countdown-card">
       <div class="countdown-tag" id="countdownTag">VOTING AKAN DIBUKA</div>
@@ -503,7 +491,6 @@
     </div>
   </div>
 
-  <!-- Overlay Suspense Reveal Juara -->
   <div id="revealSuspenseOverlay" class="reveal-suspense-overlay" hidden>
     <div class="reveal-suspense-card">
       <div class="reveal-suspense-tag" id="revealSuspenseTag">MEMBUKA PEMENANG</div>
@@ -511,16 +498,14 @@
     </div>
   </div>
 
-  <!-- Canvas Konfeti Pemenang -->
   <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
 
-  <!-- Modal Edit Video (ID Permanen terkunci + Urutan Tampilan dinamis) -->
   <div id="videoEditModal" class="modal" hidden>
     <div class="modal-card modal-sm" style="max-width: 560px;">
       <div class="modal-header">
         <div>
           <h3>Edit Detail Video</h3>
-          <small class="muted-text">ID Permanen terkunci untuk keakuratan Log Voting &amp; Quick Count. Urutan tampil bisa diubah bebas tanpa menghapus suara.</small>
+          <small class="muted-text">ID Permanen terkunci untuk keakuratan Log Voting &amp; Quick Count.</small>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" id="btnCloseVideoEditModal">Tutup</button>
       </div>
@@ -537,24 +522,24 @@
           </div>
         </div>
         <div class="field">
-          <label for="editVideoLabel">Label Atas / Nomor <span class="muted-tag">(opsional, mis. VIDEO #1)</span></label>
-          <input type="text" id="editVideoLabel" maxlength="60" placeholder="Kosongkan bila tidak perlu label atas" />
+          <label for="editVideoLabel">Label Atas / Nomor <span class="muted-tag">(opsional)</span></label>
+          <input type="text" id="editVideoLabel" maxlength="60" />
         </div>
         <div class="field">
           <label for="editVideoTitle">Judul Karya Video <span class="muted-tag">(opsional)</span></label>
-          <input type="text" id="editVideoTitle" maxlength="120" placeholder="Kosongkan bila tidak perlu judul" />
+          <input type="text" id="editVideoTitle" maxlength="120" />
         </div>
         <div class="field">
-          <label for="editVideoTeam">Nama Tim / Divisi <span class="muted-tag">(opsional, mis. Tim BCA Serang)</span></label>
-          <input type="text" id="editVideoTeam" maxlength="100" placeholder="Kosongkan bila tidak perlu nama tim" />
+          <label for="editVideoTeam">Nama Tim / Divisi <span class="muted-tag">(opsional)</span></label>
+          <input type="text" id="editVideoTeam" maxlength="100" />
         </div>
         <div class="field">
           <label for="editVideoDesc">Deskripsi Tambahan <span class="muted-tag">(opsional)</span></label>
-          <input type="text" id="editVideoDesc" maxlength="300" placeholder="Keterangan singkat pada kartu video..." />
+          <input type="text" id="editVideoDesc" maxlength="300" />
         </div>
         <div class="field">
           <label for="editVideoUrl">Link Video (MP4 / Drive / YouTube)</label>
-          <input type="text" id="editVideoUrl" maxlength="500" placeholder="https://...mp4 atau link Google Drive" />
+          <input type="text" id="editVideoUrl" maxlength="500" />
         </div>
       </div>
       <div class="btn-group" style="justify-content: flex-end; margin-top: 16px;">
@@ -564,7 +549,6 @@
     </div>
   </div>
 
-  <!-- Modal QR Scan (Link & Tombol Langsung ke Website) -->
   <div id="qrModal" class="modal" hidden>
     <div class="modal-card modal-sm">
       <div class="modal-header">
@@ -582,7 +566,6 @@
     </div>
   </div>
 
-  <!-- Modal Callback Read-Only Backup -->
   <div id="backupPreviewModal" class="modal" hidden>
     <div class="modal-card modal-lg">
       <div class="modal-header">
@@ -596,13 +579,12 @@
         </div>
       </div>
       <div style="margin: 12px 0;">
-        <input type="search" id="backupPreviewFilter" class="search-input" style="width: 100%; max-width: none;" placeholder="Filter audit log arsip (nama / role / unit / pilihan video / perangkat / IP)..." />
+        <input type="search" id="backupPreviewFilter" class="search-input" style="width: 100%; max-width: none;" placeholder="Filter audit log arsip..." />
       </div>
       <div id="backupPreviewBody"></div>
     </div>
   </div>
 
-  <!-- Notifikasi Live Toast -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <script src="./videos-data.js?v=20261229"></script>
