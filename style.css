@@ -1,1945 +1,1308 @@
-/* ==========================================================================
-   LIVE VOTING 2026 — BCA KCU SERANG | Retro Vibes, Future Strides
-   Default Theme: Light (Neo-Retro Periwinkle & Lime) + Dark Synthwave Theme
-   ========================================================================== */
-
-:root {
-  /* Dark Theme (Fallback / Toggle) */
-  --bg: #0b0e21;
-  --bg-elevated: rgba(20, 24, 52, 0.92);
-  --surface: #141836;
-  --surface-2: #1c2148;
-  --ink: #11131a;
-  --text: #f3f5ff;
-  --muted: #a6b0d8;
-  --border: rgba(130, 145, 255, 0.28);
-  --border-strong: rgba(130, 145, 255, 0.52);
-
-  --cyan: #2cf5e8;
-  --magenta: #ff4fd8;
-  --periwinkle: #7c84f8;
-  --lime: #c8ff2e;
-  --lime-hover: #b6f016;
-  --gold: #ffd447;
-  --danger: #ff4f6d;
-  --danger-bg: rgba(255, 79, 109, 0.16);
-  --success: #2ee59d;
-  --success-bg: rgba(46, 229, 157, 0.14);
-  --warn: #fbbf24;
-  --warn-bg: rgba(251, 191, 36, 0.12);
-
-  --header-bg: rgba(11, 14, 33, 0.92);
-  --nav-bg: rgba(13, 16, 38, 0.95);
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.25);
-
-  --radius: 16px;
-  --radius-sm: 10px;
-  --radius-pill: 999px;
-}
-
-/* Light Theme (Default) */
-body[data-theme="light"] {
-  --bg: #f6f8ff;
-  --bg-elevated: #ffffff;
-  --surface: #ffffff;
-  --surface-2: #eef1ff;
-  --ink: #141724;
-  --text: #141724;
-  --muted: #4e5673;
-  --border: #141724;
-  --border-strong: #141724;
-
-  --header-bg: #7f86fa;
-  --nav-bg: #ffffff;
-  --shadow: 3px 3px 0 #141724;
-  --shadow-sm: 2px 2px 0 #141724;
-
-  --danger: #d92d4f;
-  --danger-bg: #ffe4e9;
-  --success: #0d8a55;
-  --success-bg: #e1fbe9;
-  --warn: #9a5b00;
-  --warn-bg: #fff6db;
-}
-
-/* Reset & Base */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-html {
-  scroll-behavior: smooth;
-  -webkit-text-size-adjust: 100%;
-}
-
-body {
-  margin: 0;
-  min-height: 100vh;
-  font-family: 'Space Grotesk', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  background-color: var(--bg);
-  color: var(--text);
-  line-height: 1.5;
-  overflow-x: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-button,
-input,
-select,
-textarea {
-  font-family: inherit;
-  color: inherit;
-}
-
-code {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.88em;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(124, 132, 248, 0.16);
-}
-
-body[data-theme="light"] code {
-  background: var(--lime);
-  color: var(--ink);
-  border: 1px solid rgba(20, 23, 36, 0.25);
-}
-
-a {
-  color: inherit;
-}
-
-.container {
-  width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 18px;
-}
-
-/* Backgrounds */
-.retro-bg {
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-  background:
-    radial-gradient(circle at 12% 10%, rgba(44, 245, 232, 0.14), transparent 36%),
-    radial-gradient(circle at 88% 12%, rgba(255, 79, 216, 0.16), transparent 38%),
-    radial-gradient(circle at 50% 90%, rgba(124, 132, 248, 0.14), transparent 44%),
-    linear-gradient(180deg, #0b0e21 0%, #0d1027 60%, #090b1a 100%);
-}
-
-body[data-theme="light"] .retro-bg {
-  background:
-    radial-gradient(circle at 0% 35%, rgba(0, 200, 255, 0.08), transparent 36%),
-    radial-gradient(circle at 100% 70%, rgba(127, 134, 250, 0.09), transparent 38%),
-    #ffffff;
-}
-
-.halftone-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.25s ease;
-}
-
-body[data-theme="light"] .halftone-canvas {
-  opacity: 0.9;
-}
-
-/* ==========================================================================
-   HEADER & BRANDING
-   ========================================================================== */
-.site-header {
-  background: var(--header-bg);
-  border-bottom: 1px solid var(--border);
-  padding: 16px 0;
-  position: relative;
-  z-index: 20;
-}
-
-body[data-theme="light"] .site-header {
-  border-bottom: 2px solid var(--ink);
-}
-
-.header-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.brand-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-}
-
-/* Official Logo BCA_Biru.webp Container (No Distortion) */
-.brand-bca-logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  background: #ffffff;
-  padding: 7px 14px;
-  border-radius: 12px;
-  cursor: default;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  filter: drop-shadow(0 4px 12px rgba(0, 91, 170, 0.28));
-}
-
-.brand-bca-logo img {
-  display: block;
-  height: 36px;
-  width: auto;
-  max-width: 100%;
-  object-fit: contain;
-}
-
-body[data-theme="light"] .brand-bca-logo {
-  background: #ffffff;
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-  filter: none;
-}
-
-.brand-block {
-  min-width: 0;
-}
-
-.brand-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--cyan);
-  border: 1px solid rgba(44, 245, 232, 0.55);
-  background: rgba(44, 245, 232, 0.08);
-  margin-bottom: 6px;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-body[data-theme="light"] .brand-badge {
-  color: var(--ink);
-  background: var(--lime);
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-.brand-title {
-  margin: 0;
-  font-size: clamp(1.35rem, 3vw, 2.05rem);
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  background: linear-gradient(90deg, #ffffff 0%, #3ef2e9 52%, #ff57d6 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-body[data-theme="light"] .brand-title {
-  background: none;
-  color: var(--ink);
-}
-
-.brand-sub {
-  margin: 4px 0 0;
-  font-size: 0.9rem;
-  color: var(--muted);
-  font-weight: 500;
-}
-
-body[data-theme="light"] .brand-sub {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.84rem;
-  color: #1c2238;
-  font-weight: 500;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.status-pill,
-.stat-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 34px;
-  padding: 0 13px;
-  border-radius: var(--radius-pill);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-}
-
-.status-open {
-  color: #4ef5a6;
-  border: 1px solid rgba(78, 245, 166, 0.55);
-  background: rgba(46, 229, 157, 0.14);
-}
-
-.status-closed {
-  color: #ff8aa0;
-  border: 1px solid rgba(255, 79, 109, 0.55);
-  background: rgba(255, 79, 109, 0.14);
-}
-
-.stat-pill {
-  color: var(--gold);
-  border: 1px solid rgba(255, 212, 71, 0.55);
-  background: rgba(255, 212, 71, 0.1);
-}
-
-body[data-theme="light"] .status-open {
-  background: var(--lime);
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-  font-family: 'JetBrains Mono', monospace;
-}
-
-body[data-theme="light"] .status-closed {
-  background: #ffd6de;
-  color: #8a0f29;
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-  font-family: 'JetBrains Mono', monospace;
-}
-
-body[data-theme="light"] .stat-pill {
-  background: #fff9db;
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-  font-family: 'JetBrains Mono', monospace;
-}
-
-/* ==========================================================================
-   NAVIGATION
-   ========================================================================== */
-.nav-bar {
-  background: var(--nav-bg);
-  border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  backdrop-filter: blur(12px);
-}
-
-body[data-theme="light"] .nav-bar {
-  border-bottom: 2px solid var(--ink);
-  backdrop-filter: none;
-}
-
-.nav-inner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 10px;
-  padding-bottom: 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.nav-inner::-webkit-scrollbar {
-  display: none;
-}
-
-.tab-btn {
-  appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.92rem;
-  font-weight: 700;
-  padding: 9px 18px;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: transform 0.12s ease, background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
-}
-
-.tab-btn:hover {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.tab-btn.active {
-  background: var(--cyan);
-  color: #071319;
-  box-shadow: 0 0 18px rgba(44, 245, 232, 0.35);
-}
-
-body[data-theme="light"] .tab-btn {
-  color: var(--ink);
-}
-
-body[data-theme="light"] .tab-btn:hover {
-  background: #f0f3ff;
-}
-
-body[data-theme="light"] .tab-btn.active {
-  background: var(--lime);
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-/* ==========================================================================
-   MAIN CONTENT, CARDS & BANNERS
-   ========================================================================== */
-.main-content {
-  flex: 1;
-  padding-top: 22px;
-  padding-bottom: 110px;
-}
-
-.tab-panel {
-  display: none;
-}
-
-.tab-panel.active {
-  display: block;
-}
-
-.card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 20px;
-  box-shadow: var(--shadow-sm);
-}
-
-body[data-theme="light"] .card {
-  background: #ffffff;
-  border: 1.5px solid var(--ink);
-  box-shadow: 3px 3px 0 rgba(20, 23, 36, 0.9);
-}
-
-.info-banner {
-  padding: 13px 16px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(44, 245, 232, 0.45);
-  background: rgba(44, 245, 232, 0.08);
-  margin-bottom: 16px;
-  font-size: 0.94rem;
-}
-
-body[data-theme="light"] .info-banner {
-  background: #eef8ff;
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-  color: var(--ink);
-}
-
-.admin-preview-banner {
-  padding: 12px 16px;
-  border-radius: var(--radius-sm);
-  border: 1px dashed rgba(251, 191, 36, 0.72);
-  background: var(--warn-bg);
-  color: #ffd875;
-  font-size: 0.9rem;
-  font-weight: 600;
-  margin-bottom: 16px;
-}
-
-body[data-theme="light"] .admin-preview-banner {
-  border: 1.5px dashed #b45309;
-  color: #78350f;
-  background: #fff8e1;
-}
-
-.tie-break-banner {
-  padding: 14px 18px;
-  border-radius: var(--radius-sm);
-  border: 1.5px solid #ff5c77;
-  background: rgba(255, 79, 109, 0.16);
-  color: #ffd2da;
-  font-size: 0.94rem;
-  line-height: 1.55;
-  margin-bottom: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-body[data-theme="light"] .tie-break-banner {
-  background: #ffe4e9;
-  border: 2px solid #9f1239;
-  color: #881337;
-  box-shadow: 3px 3px 0 #9f1239;
-}
-
-.notice-card,
-.success-card {
-  text-align: center;
-  margin-bottom: 16px;
-}
-
-.notice-card h2,
-.success-card h2 {
-  margin: 0 0 8px;
-  font-size: 1.3rem;
-}
-
-.notice-card p,
-.success-card p {
-  margin: 0 0 6px;
-}
-
-.accent-border {
-  border-color: var(--cyan);
-}
-
-.success-card {
-  border-color: var(--success);
-  background: var(--success-bg);
-}
-
-body[data-theme="light"] .success-card {
-  border: 2px solid #0d8a55;
-  background: #ecfdf3;
-  color: #065f46;
-}
-
-.empty-state {
-  text-align: center;
-  padding: 36px 18px;
-  color: var(--muted);
-}
-
-.empty-state h2 {
-  margin: 0 0 8px;
-  color: var(--text);
-}
-
-.section-heading {
-  margin: 0;
-  font-size: 1.18rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-/* Perbesar judul instruksi "2. Pilih 1 Video Favoritmu" */
-.vote-toolbar .section-heading {
-  font-size: 1.5rem;
-  font-weight: 800;
-}
-
-.sub-heading {
-  margin: 0 0 10px;
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.muted-text {
-  color: var(--muted);
-  font-size: 0.88rem;
-  margin: 4px 0 0;
-}
-
-.muted-tag {
-  font-weight: 400;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
-.error-text {
-  color: var(--danger);
-  font-size: 0.88rem;
-  font-weight: 600;
-  margin: 10px 0 0;
-}
-
-.req {
-  color: #ff4f6d;
-}
-
-.text-right {
-  text-align: right;
-}
-
-.text-center {
-  text-align: center;
-}
-
-/* ==========================================================================
-   BUTTONS
-   ========================================================================== */
-.btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 10px 18px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-strong);
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 0.9rem;
-  font-weight: 700;
-  line-height: 1.2;
-  cursor: pointer;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: transform 0.1s ease, filter 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
-}
-
-.btn:hover:not(:disabled) {
-  filter: brightness(1.06);
-  transform: translateY(-1px);
-}
-
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.btn:disabled {
-  opacity: 0.72;
-  cursor: not-allowed;
-}
-
-.btn-sm {
-  padding: 7px 13px;
-  font-size: 0.82rem;
-}
-
-.btn-primary {
-  background: var(--periwinkle);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.25);
-}
-
-.btn-accent {
-  background: var(--lime);
-  color: #11131a;
-  border-color: rgba(0, 0, 0, 0.2);
-}
-
-.btn-gold {
-  background: var(--lime);
-  color: #11131a;
-  border-color: rgba(0, 0, 0, 0.2);
-}
-
-.btn-danger {
-  background: #e11d48;
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.22);
-}
-
-.btn-ghost {
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text);
-  border: 1px solid var(--border-strong);
-}
-
-body[data-theme="light"] .btn {
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-body[data-theme="light"] .btn:active:not(:disabled) {
-  box-shadow: 0 0 0 var(--ink);
-}
-
-body[data-theme="light"] .btn-primary {
-  background: var(--periwinkle);
-  color: #ffffff;
-}
-
-body[data-theme="light"] .btn-accent,
-body[data-theme="light"] .btn-gold {
-  background: var(--lime);
-  color: var(--ink);
-}
-
-body[data-theme="light"] .btn-danger {
-  background: #ffe4e9;
-  color: #9f1239;
-  border-color: #9f1239;
-  box-shadow: 2px 2px 0 #9f1239;
-}
-
-body[data-theme="light"] .btn-ghost {
-  background: #ffffff;
-  color: var(--ink);
-}
-
-body[data-theme="light"] .btn-open-audit-log {
-  background: var(--periwinkle) !important;
-  color: #ffffff !important;
-  border: 1.5px solid var(--ink) !important;
-  box-shadow: 2px 2px 0 var(--ink) !important;
-  font-family: 'JetBrains Mono', monospace !important;
-  opacity: 1 !important;
-  margin-left: 0;
-}
-
-.btn-theme-toggle {
-  font-family: 'JetBrains Mono', monospace;
-}
-
-.btn-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 14px;
-}
-
-/* ==========================================================================
-   FORMS & INPUTS
-   ========================================================================== */
-.voter-identity-card {
-  margin-bottom: 20px;
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 12px;
-}
-
-.form-inline {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 12px;
-}
-
-.form-inline input {
-  flex: 1 1 220px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.field label {
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
-input[type="text"],
-input[type="password"],
-input[type="search"],
-input[type="number"],
-select,
-textarea {
-  width: 100%;
-  padding: 10px 13px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: rgba(9, 12, 28, 0.72);
-  color: var(--text);
-  font-size: 0.92rem;
-  outline: none;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease;
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: rgba(166, 176, 216, 0.65);
-}
-
-input:focus,
-select:focus,
-textarea:focus {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 3px rgba(44, 245, 232, 0.18);
-}
-
-body[data-theme="light"] input[type="text"],
-body[data-theme="light"] input[type="password"],
-body[data-theme="light"] input[type="search"],
-body[data-theme="light"] input[type="number"],
-body[data-theme="light"] select,
-body[data-theme="light"] textarea {
-  background: #ffffff;
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.88rem;
-}
-
-body[data-theme="light"] input::placeholder,
-body[data-theme="light"] textarea::placeholder {
-  color: #6b7280;
-}
-
-body[data-theme="light"] input:focus,
-body[data-theme="light"] select:focus,
-body[data-theme="light"] textarea:focus {
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 3px rgba(127, 134, 250, 0.28);
-}
-
-/* ==========================================================================
-   VOTE TOOLBAR & VIDEO GRID
-   ========================================================================== */
-.vote-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-
-.vote-toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.search-input {
-  width: 260px;
-  max-width: 100%;
-}
-
-.video-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.video-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 15px;
-  box-shadow: var(--shadow-sm);
-  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-body[data-theme="light"] .video-card {
-  background: #ffffff;
-  border: 1.5px solid var(--ink);
-  box-shadow: 3px 3px 0 rgba(20, 23, 36, 0.9);
-}
-
-.video-card.is-selected {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 2px rgba(44, 245, 232, 0.35), var(--shadow);
-  transform: translateY(-2px);
-}
-
-body[data-theme="light"] .video-card.is-selected {
-  border-color: var(--ink);
-  background: #f5ffcf;
-  box-shadow: 4px 4px 0 var(--ink);
-}
-
-.video-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-/* Diperbesar sesuai permintaan */
-.video-label {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 1.05rem;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--magenta);
-}
-
-body[data-theme="light"] .video-label {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 8px;
-  background: var(--lime);
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
-}
-
-.video-drive-link {
-  font-size: 0.76rem;
-  font-weight: 700;
-  text-decoration: none;
-  color: var(--cyan);
-  white-space: nowrap;
-}
-
-.video-drive-link:hover {
-  text-decoration: underline;
-}
-
-body[data-theme="light"] .video-drive-link {
-  color: #3b46c4;
-}
-
-.video-title {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 700;
-  line-height: 1.25;
-  word-break: break-word;
-}
-
-.video-team {
-  font-size: 0.86rem;
-  color: var(--muted);
-  margin-top: -6px;
-}
-
-.video-desc {
-  font-size: 0.84rem;
-  color: var(--muted);
-  margin: 0;
-}
-
-.video-media {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #000000;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-body[data-theme="light"] .video-media {
-  border: 1.5px solid var(--ink);
-}
-
-.video-frame,
-.video-media video,
-.video-media iframe {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  object-fit: cover;
-  background: #000000;
-}
-
-/* Layar Hitam Pekat Anti-Spoiler sebelum diputar */
-.video-poster {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: #000000;
-  cursor: pointer;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.video-poster-play {
-  width: 58px;
-  height: 44px;
-  border-radius: 12px;
-  background: #141724;
-  color: #ffffff;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  transition: transform 0.14s ease, background 0.14s ease;
-}
-
-.video-poster:hover .video-poster-play {
-  transform: scale(1.08);
-  background: #272d45;
-}
-
-.video-poster-fallback {
-  color: #cbd5e1;
-  font-size: 0.8rem;
-  padding: 0 12px;
-  text-align: center;
-}
-
-/* Overlay Hitam Rapi Pengganti Pesan Error Login Google Drive */
-.video-black-screen {
-  width: 100%;
-  height: 100%;
-  background: #000000;
-  color: #f8fafc;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 14px;
-  text-align: center;
-}
-
-.video-black-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border-radius: var(--radius-pill);
-  background: #ffffff;
-  color: #0f172a;
-  font-size: 0.82rem;
-  font-weight: 700;
-  text-decoration: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.video-black-btn:hover {
-  background: #e2e8f0;
-}
-
-.video-black-note {
-  font-size: 0.74rem;
-  color: #94a3b8;
-}
-
-.video-cover-close {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 4;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  background: rgba(0, 0, 0, 0.88);
-  color: #ffffff;
-  font-size: 0.7rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.video-cover-close:hover {
-  background: #000000;
-}
-
-.drive-help-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 11px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border);
-  font-size: 0.78rem;
-  color: var(--muted);
-}
-
-.drive-help-bar a {
-  color: var(--cyan);
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-body[data-theme="light"] .drive-help-bar {
-  background: #f3f6ff;
-  border: 1px solid rgba(20, 23, 36, 0.3);
-  color: #334155;
-}
-
-body[data-theme="light"] .drive-help-bar a {
-  color: #1d4ed8;
-}
-
-/* Tombol "Pilih Video Ini": Default Merah, Hover & Selected Hijau Teks Gelap */
-.btn-pick {
-  margin-top: auto;
-  width: 100%;
-  padding: 11px 14px;
-  border-radius: var(--radius-pill);
-  background: #dc2626;
-  color: #ffffff;
-  font-weight: 700;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
-}
-
-.btn-pick:hover:not(:disabled),
-.btn-pick.is-selected {
-  background: #22c55e;
-  color: #052e16;
-  border-color: #14532d;
-}
-
-.btn-pick:disabled {
-  background: rgba(148, 163, 184, 0.22);
-  color: #e2e8f0;
-  border: 1px solid rgba(148, 163, 184, 0.45);
-  opacity: 0.92;
-  cursor: not-allowed;
-}
-
-body[data-theme="light"] .btn-pick {
-  background: #dc2626;
-  color: #ffffff;
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-body[data-theme="light"] .btn-pick:hover:not(:disabled),
-body[data-theme="light"] .btn-pick.is-selected {
-  background: #22c55e;
-  color: #052e16;
-  border: 1.5px solid var(--ink);
-}
-
-body[data-theme="light"] .btn-pick:disabled {
-  background: #e5e7eb;
-  color: #374151;
-  border: 1.5px solid #6b7280;
-  box-shadow: none;
-}
-
-/* ==========================================================================
-   STICKY SUBMIT DOCK
-   ========================================================================== */
-.submit-dock {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 35;
-  background: rgba(11, 14, 33, 0.95);
-  border-top: 1px solid var(--border-strong);
-  backdrop-filter: blur(12px);
-  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
-}
-
-body[data-theme="light"] .submit-dock {
-  background: #ffffff;
-  border-top: 2px solid var(--ink);
-  backdrop-filter: none;
-}
-
-.submit-dock-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-/* Diperbesar sesuai permintaan */
-.selected-info {
-  font-size: 1.2rem;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.selected-info strong {
-  font-size: 1.28rem;
-  font-weight: 800;
-}
-
-#btnSubmitVote {
-  min-width: 190px;
-  background: #16a34a;
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.25);
-}
-
-body[data-theme="light"] #btnSubmitVote {
-  background: var(--lime);
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-#btnSubmitVote:disabled {
-  background: rgba(148, 163, 184, 0.26);
-  color: #e2e8f0;
-  border-color: rgba(148, 163, 184, 0.45);
-  opacity: 0.94;
-}
-
-body[data-theme="light"] #btnSubmitVote:disabled {
-  background: #e5e7eb;
-  color: #374151;
-  border-color: #6b7280;
-  box-shadow: none;
-}
-
-/* ==========================================================================
-   PANEL HEADER, QUICK COUNT & PODIUM
-   ========================================================================== */
-.panel-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-
-.panel-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.big-counter {
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 16px;
-  border-radius: var(--radius-pill);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 1rem;
-  font-weight: 700;
-  background: rgba(44, 245, 232, 0.14);
-  color: var(--cyan);
-  border: 1px solid rgba(44, 245, 232, 0.5);
-}
-
-body[data-theme="light"] .big-counter {
-  background: var(--lime);
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-.qc-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.qc-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 14px 16px;
-}
-
-body[data-theme="light"] .qc-row {
-  background: #ffffff;
-  border: 1.5px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-.qc-rank {
-  min-width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: var(--surface-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: 'JetBrains Mono', monospace;
-  font-weight: 700;
-  font-size: 1rem;
-  flex-shrink: 0;
-}
-
-body[data-theme="light"] .qc-rank {
-  background: var(--periwinkle);
-  color: #ffffff;
-  border: 1.5px solid var(--ink);
-}
-
-.qc-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.qc-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 6px;
-}
-
-.qc-title {
-  font-weight: 700;
-  font-size: 1rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.qc-team {
-  font-size: 0.82rem;
-  color: var(--muted);
-}
-
-.qc-count {
-  font-family: 'JetBrains Mono', monospace;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.qc-bar-track {
-  width: 100%;
-  height: 12px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-
-body[data-theme="light"] .qc-bar-track {
-  background: #e9edff;
-  border: 1px solid var(--ink);
-}
-
-.qc-bar-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--cyan), var(--magenta));
-  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-body[data-theme="light"] .qc-bar-fill {
-  background: linear-gradient(90deg, var(--lime), var(--periwinkle));
-}
-
-/* Podium */
-.podium-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  align-items: stretch;
-}
-
-.podium-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 8px;
-  padding: 26px 18px;
-  border-radius: var(--radius);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-sm);
-  min-height: 220px;
-}
-
-body[data-theme="light"] .podium-card {
-  background: #ffffff;
-  border: 2px solid var(--ink);
-  box-shadow: 4px 4px 0 var(--ink);
-}
-
-.podium-1 {
-  border-color: var(--gold);
-}
-
-body[data-theme="light"] .podium-1.revealed {
-  background: #fff9db;
-}
-
-.podium-badge {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.8rem;
-  font-weight: 700;
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.08);
-}
-
-body[data-theme="light"] .podium-badge {
-  background: var(--lime);
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
-}
-
-.podium-score {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: clamp(2rem, 4vw, 2.8rem);
-  font-weight: 700;
-  line-height: 1;
-  color: var(--cyan);
-}
-
-body[data-theme="light"] .podium-score {
-  color: #1f2a7c;
-}
-
-.podium-card.masked {
-  opacity: 0.88;
-  border-style: dashed;
-}
-
-.podium-card.just-revealed {
-  animation: popReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes popReveal {
-  0% { transform: scale(0.82); opacity: 0; }
-  65% { transform: scale(1.06); opacity: 1; }
-  100% { transform: scale(1); }
-}
-
-/* ==========================================================================
-   TABLES, ADMIN & REORDER
-   ========================================================================== */
-.table-scroll {
-  width: 100%;
-  overflow-x: auto;
-}
-
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.86rem;
-}
-
-.data-table th,
-.data-table td {
-  padding: 10px 12px;
-  text-align: left;
-  border-bottom: 1px solid var(--border);
-  vertical-align: middle;
-}
-
-.data-table th {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-body[data-theme="light"] .data-table th {
-  background: #f3f5ff;
-  color: var(--ink);
-  border-bottom: 1.5px solid var(--ink);
-}
-
-body[data-theme="light"] .data-table td {
-  border-bottom: 1px solid rgba(20, 23, 36, 0.2);
-}
-
-.login-card {
-  max-width: 480px;
-  margin: 24px auto;
-}
-
-.bk-box {
-  margin-top: 14px;
-  padding: 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
-}
-
-body[data-theme="light"] .bk-box {
-  background: #f9faff;
-  border: 1.5px solid var(--ink);
-}
-
-.admin-drive-mode-box {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.video-add-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.video-add-bottom {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-}
-
-.admin-reorder-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 14px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: rgba(200, 255, 46, 0.06);
-}
-
-body[data-theme="light"] .admin-reorder-bar {
-  background: #f6ffdc;
-  border: 1.5px solid var(--ink);
-}
-
-.reorder-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.86rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.admin-video-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.admin-video-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
-}
-
-body[data-theme="light"] .admin-video-row {
-  background: #ffffff;
-  border: 1.5px solid var(--ink);
-}
-
-.admin-video-row.is-dragging {
-  opacity: 0.45;
-}
-
-.admin-video-row.drag-over {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 2px rgba(44, 245, 232, 0.3);
-}
-
-.admin-video-drag {
-  cursor: grab;
-  padding: 4px 6px;
-  font-size: 1rem;
-  user-select: none;
-  color: var(--muted);
-}
-
-.admin-pk-badge {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.74rem;
-  font-weight: 700;
-  padding: 3px 7px;
-  border-radius: 6px;
-  background: rgba(124, 132, 248, 0.22);
-  color: var(--text);
-  border: 1px solid var(--border-strong);
-  white-space: nowrap;
-}
-
-body[data-theme="light"] .admin-pk-badge {
-  background: #eef1ff;
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
-}
-
-.admin-order-input {
-  width: 62px !important;
-  padding: 5px 6px !important;
-  text-align: center;
-  font-weight: 700;
-  font-size: 0.82rem !important;
-}
-
-.admin-video-order {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.78rem;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--lime);
-  color: var(--ink);
-}
-
-.admin-video-info {
-  flex: 1 1 240px;
-  min-width: 0;
-}
-
-.admin-video-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.bulk-summary {
-  font-weight: 700;
-  cursor: pointer;
-  font-size: 0.9rem;
-}
-
-.bulk-textarea {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.82rem;
-  line-height: 1.45;
-  resize: vertical;
-}
-
-.audit-filter-select {
-  width: auto;
-  min-width: 190px;
-}
-
-.role-badge {
-  display: inline-flex;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.role-vip {
-  background: #fef08a;
-  color: #713f12;
-  border: 1px solid #a16207;
-}
-
-.role-regular {
-  background: #e2e8f0;
-  color: #1e293b;
-}
-
-/* ==========================================================================
-   OVERLAYS, COUNTDOWN, CONFETTI, MODALS & TOAST
-   ========================================================================== */
-.countdown-overlay,
-.reveal-suspense-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(8, 10, 24, 0.86);
-  backdrop-filter: blur(8px);
-  padding: 20px;
-}
-
-.countdown-card,
-.reveal-suspense-card {
-  width: min(520px, 100%);
-  text-align: center;
-  padding: 40px 26px;
-  border-radius: 24px;
-  border: 2px solid var(--cyan);
-  background: #111530;
-  color: #ffffff;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-}
-
-.countdown-overlay.is-closing .countdown-card {
-  border-color: #ff4f6d;
-  background: #220916;
-}
-
-.countdown-tag,
-.reveal-suspense-tag {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.9rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--cyan);
-}
-
-.countdown-overlay.is-closing .countdown-tag {
-  color: #ff7a92;
-}
-
-.countdown-number,
-.reveal-suspense-text {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: clamp(4.5rem, 16vw, 8.5rem);
-  font-weight: 700;
-  line-height: 1.05;
-  margin: 12px 0;
-  color: var(--lime);
-}
-
-.countdown-overlay.is-closing .countdown-number {
-  color: #ff4f6d;
-}
-
-.countdown-label {
-  font-size: 1.08rem;
-  color: #dbeafe;
-}
-
-.confetti-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 80;
-}
-
-.modal {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-  background: rgba(8, 10, 24, 0.72);
-  backdrop-filter: blur(5px);
-}
-
-.modal-card {
-  width: 100%;
-  max-height: 90vh;
-  overflow-y: auto;
-  background: var(--surface);
-  color: var(--text);
-  border: 1.5px solid var(--border-strong);
-  border-radius: var(--radius);
-  padding: 20px;
-  box-shadow: var(--shadow);
-}
-
-body[data-theme="light"] .modal-card {
-  background: #ffffff;
-  border: 2px solid var(--ink);
-  box-shadow: 5px 5px 0 var(--ink);
-}
-
-.modal-sm {
-  max-width: 440px;
-}
-
-.modal-lg {
-  max-width: 980px;
-}
-
-.modal-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.modal-header h3 {
-  margin: 0;
-  font-size: 1.15rem;
-}
-
-.qr-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  text-align: center;
-}
-
-.qr-wrap img {
-  width: 260px;
-  height: 260px;
-  max-width: 100%;
-  border-radius: 14px;
-  background: #ffffff;
-  padding: 8px;
-  border: 1.5px solid var(--ink);
-}
-
-.qr-url-link {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.78rem;
-  word-break: break-all;
-  color: var(--cyan);
-}
-
-body[data-theme="light"] .qr-url-link {
-  color: #1d4ed8;
-}
-
-.qr-btn-row {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.toast-container {
-  position: fixed;
-  right: 16px;
-  bottom: 84px;
-  z-index: 120;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: min(360px, calc(100vw - 32px));
-  pointer-events: none;
-}
-
-.toast {
-  padding: 11px 14px;
-  border-radius: 12px;
-  background: #141836;
-  color: #ffffff;
-  border: 1px solid var(--cyan);
-  font-size: 0.88rem;
-  font-weight: 600;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
-}
-
-body[data-theme="light"] .toast {
-  background: var(--ink);
-  color: #ffffff;
-  border: 1.5px solid var(--lime);
-}
-
-/* ==========================================================================
-   FOOTER & PROJECTOR MODE
-   ========================================================================== */
-.site-footer {
-  padding: 18px 0 86px;
-  text-align: center;
-  font-size: 0.84rem;
-  color: var(--muted);
-}
-
-.site-footer .dot {
-  margin: 0 8px;
-}
-
-body.projector-mode .nav-bar,
-body.projector-mode .site-footer,
-body.projector-mode .submit-dock {
-  display: none !important;
-}
-
-body.projector-mode .main-content {
-  padding-top: 16px;
-  padding-bottom: 24px;
-}
-
-body.projector-mode .brand-bca-logo img {
-  height: 30px;
-}
-
-/* ==========================================================================
-   RESPONSIVE BREAKPOINTS
-   ========================================================================== */
-@media (max-width: 1024px) {
-  .video-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+import crypto from 'node:crypto';
+
+const DEFAULT_STATE_ID = 'main_2026';
+const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_LOCK_RETRIES = 5;
+
+function getEnv() {
+  const supabaseUrl = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const serviceKey = String(
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || ''
+  ).trim();
+  const adminPin = String(process.env.ADMIN_PIN || '').trim();
+  const activeStateId = String(process.env.ACTIVE_STATE_ID || DEFAULT_STATE_ID).trim();
+  const tokenSecret = String(
+    process.env.ADMIN_TOKEN_SECRET ||
+      crypto
+        .createHash('sha256')
+        .update(`bca_vote_2026:${adminPin}:${serviceKey}`)
+        .digest('hex')
+  );
+  return { supabaseUrl, serviceKey, adminPin, activeStateId, tokenSecret };
+}
+
+function setNoCacheHeaders(res) {
+  res.setHeader(
+    'Cache-Control',
+    'no-store, no-cache, must-revalidate, proxy-revalidate'
+  );
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+}
+
+function sendJson(res, statusCode, payload) {
+  setNoCacheHeaders(res);
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(payload));
+}
+
+async function readBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') {
+    try {
+      return req.body ? JSON.parse(req.body) : {};
+    } catch {
+      return {};
+    }
   }
-  .video-add-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  return await new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 2 * 1024 * 1024) req.destroy();
+    });
+    req.on('end', () => {
+      if (!raw) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        resolve({});
+      }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
+
+function getRequestIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '');
+  if (fwd) return fwd.split(',')[0].trim();
+  const realIp = String(req.headers['x-real-ip'] || '').trim();
+  if (realIp) return realIp;
+  return String(req.socket?.remoteAddress || '-');
+}
+
+function parseDeviceLabel(uaRaw) {
+  const ua = String(uaRaw || '');
+  if (!ua) return 'Tidak diketahui';
+  let os = 'Perangkat';
+  if (/iPhone/i.test(ua)) os = 'iPhone';
+  else if (/iPad/i.test(ua)) os = 'iPad';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Macintosh|Mac OS X/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+  else if (/SamsungBrowser/i.test(ua)) browser = 'Samsung';
+  else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+
+  return `${os} • ${browser}`;
+}
+
+function safeEqualText(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a || '')).digest();
+  const hb = crypto.createHash('sha256').update(String(b || '')).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+function createAdminToken(secret) {
+  const exp = Date.now() + TOKEN_TTL_MS;
+  const payload = Buffer.from(JSON.stringify({ role: 'admin', exp })).toString(
+    'base64url'
+  );
+  const sig = crypto
+    .createHmac('sha256', secret)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminToken(token, secret) {
+  const raw = String(token || '').trim();
+  const dot = raw.indexOf('.');
+  if (dot <= 0) return false;
+  const payload = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  if (!payload || !sig) return false;
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(payload)
+    .digest('base64url');
+  if (!safeEqualText(sig, expected)) return false;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (parsed?.role !== 'admin') return false;
+    if (!Number.isFinite(Number(parsed?.exp)) || Date.now() > Number(parsed.exp)) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
-@media (max-width: 720px) {
-  .form-grid,
-  .podium-grid,
-  .video-grid,
-  .video-add-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .header-inner {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .header-actions {
-    width: 100%;
-  }
-
-  .submit-dock-inner {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  #btnSubmitVote {
-    width: 100%;
-  }
-
-  .search-input,
-  .audit-filter-select {
-    width: 100%;
-  }
+function extractAdminCreds(req, body = {}) {
+  const authHeader = String(req.headers.authorization || '').trim();
+  const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  const token = String(
+    bearerToken || req.headers['x-admin-token'] || body?.token || ''
+  ).trim();
+  const pin = String(req.headers['x-admin-pin'] || body?.pin || '').trim();
+  return { token, pin };
 }
 
-@media (max-width: 600px) {
-  .container {
-    padding: 0 12px;
+function isAuthorizedAdmin(req, body, env) {
+  const { token, pin } = extractAdminCreds(req, body);
+  if (token && verifyAdminToken(token, env.tokenSecret)) return true;
+  if (pin && env.adminPin && safeEqualText(pin, env.adminPin)) return true;
+  return false;
+}
+
+function getSupabaseHeaders(serviceKey, extra = {}) {
+  return {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    'Content-Type': 'application/json',
+    ...extra,
+  };
+}
+
+async function fetchVotingRow(env) {
+  const url = `${env.supabaseUrl}/rest/v1/voting_state?id=eq.${encodeURIComponent(
+    env.activeStateId
+  )}&select=*&limit=1`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: getSupabaseHeaders(env.serviceKey),
+  });
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(`Gagal membaca Supabase voting_state (${res.status}): ${txt}`);
+  }
+  const rows = await res.json();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new Error(
+      `Baris voting_state dengan id="${env.activeStateId}" tidak ditemukan di Supabase.`
+    );
+  }
+  return rows[0];
+}
+
+async function patchVotingRow(env, prevRow, nextState) {
+  const hasUpdatedAt = Object.prototype.hasOwnProperty.call(prevRow, 'updated_at');
+  let url = `${env.supabaseUrl}/rest/v1/voting_state?id=eq.${encodeURIComponent(
+    env.activeStateId
+  )}`;
+  if (hasUpdatedAt && prevRow.updated_at) {
+    url += `&updated_at=eq.${encodeURIComponent(prevRow.updated_at)}`;
   }
 
-  .brand-bca-logo {
-    padding: 5px 10px;
+  const patchBody = { state: nextState };
+  if (hasUpdatedAt) {
+    patchBody.updated_at = new Date().toISOString();
   }
 
-  .brand-bca-logo img {
-    height: 28px;
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: getSupabaseHeaders(env.serviceKey, {
+      Prefer: 'return=representation',
+    }),
+    body: JSON.stringify(patchBody),
+  });
+
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(`Gagal menyimpan Supabase voting_state (${res.status}): ${txt}`);
   }
 
-  .card {
-    padding: 15px;
+  const rows = await res.json();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return null; // Konflik optimistic lock -> retry
+  }
+  return rows[0];
+}
+
+async function archiveAndSwapAtomic(env, archiveKey, archiveLabel, nextState) {
+  const url = `${env.supabaseUrl}/rest/v1/rpc/archive_and_swap_state_atomic`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: getSupabaseHeaders(env.serviceKey),
+    body: JSON.stringify({
+      p_state_id: env.activeStateId,
+      p_archive_key: archiveKey,
+      p_archive_label: archiveLabel,
+      p_new_state: nextState,
+    }),
+  });
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(
+      `Auto-backup gagal lewat RPC archive_and_swap_state_atomic (${res.status}). Reset dibatalkan agar data tetap aman: ${txt}`
+    );
+  }
+  return await res.text();
+}
+
+function makeArchiveKey(prefix, sessionSlug) {
+  const clean =
+    String(sessionSlug || 'sesi')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 36) || 'sesi';
+  const now = new Date();
+  const stamp = [
+    now.getUTCFullYear(),
+    String(now.getUTCMonth() + 1).padStart(2, '0'),
+    String(now.getUTCDate()).padStart(2, '0'),
+    '_',
+    String(now.getUTCHours()).padStart(2, '0'),
+    String(now.getUTCMinutes()).padStart(2, '0'),
+    String(now.getUTCSeconds()).padStart(2, '0'),
+  ].join('');
+  return `${prefix}_${clean}_${stamp}`;
+}
+
+function collectUsedVideoIds(videos, auditLog, voters) {
+  const used = new Set();
+  for (const v of videos || []) {
+    const id = String(v?.id || v?.video_id || '').trim();
+    if (id) used.add(id);
+  }
+  for (const a of auditLog || []) {
+    const id = String(a?.videoId || a?.video_id || '').trim();
+    if (id) used.add(id);
+  }
+  if (voters && typeof voters === 'object') {
+    for (const a of Object.values(voters)) {
+      const id = String(a?.videoId || a?.video_id || '').trim();
+      if (id) used.add(id);
+    }
+  }
+  return used;
+}
+
+function nextPermanentVideoId(usedSet) {
+  let maxNum = 0;
+  for (const id of usedSet) {
+    const m = String(id).match(/^V(\d+)$/i);
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  let candidateNum = maxNum + 1;
+  while (usedSet.has(`V${String(candidateNum).padStart(2, '0')}`)) {
+    candidateNum += 1;
+  }
+  const newId = `V${String(candidateNum).padStart(2, '0')}`;
+  usedSet.add(newId);
+  return newId;
+}
+
+function normalizeVideos(rawVideos, usedIds) {
+  const arr = Array.isArray(rawVideos) ? rawVideos : [];
+  const withMeta = arr.map((item, idx) => {
+    const rawId = String(item?.id || item?.video_id || '').trim();
+    const id = rawId || nextPermanentVideoId(usedIds);
+    usedIds.add(id);
+    const parsedOrder = Number(item?.order);
+    const sortOrder =
+      Number.isFinite(parsedOrder) && parsedOrder > 0 ? parsedOrder : idx + 1;
+    const rawVotes = Number(item?.votes);
+    const votes = Number.isFinite(rawVotes) && rawVotes > 0 ? Math.floor(rawVotes) : 0;
+    return {
+      idx,
+      sortOrder,
+      video: {
+        id,
+        video_id: id,
+        order: sortOrder,
+        label: String(item?.label ?? '').trim(),
+        title: String(item?.title ?? '').trim(),
+        team: String(item?.team ?? '').trim(),
+        desc: String(item?.desc ?? '').trim(),
+        url: String(item?.url ?? '').trim(),
+        votes,
+      },
+    };
+  });
+
+  withMeta.sort((a, b) => a.sortOrder - b.sortOrder || a.idx - b.idx);
+  return withMeta.map((entry, idx) => ({
+    ...entry.video,
+    order: idx + 1,
+  }));
+}
+
+function renumberLabels(videos) {
+  return videos.map((v, idx) => ({
+    ...v,
+    order: idx + 1,
+    label: `VIDEO #${idx + 1}`,
+  }));
+}
+
+function isBestVideoSession(state) {
+  return (
+    /best[_\s-]*video/i.test(String(state?.activeSession || '')) ||
+    /best[_\s-]*video/i.test(String(state?.activeSessionLabel || ''))
+  );
+}
+
+function getTotalVotes(state) {
+  const videos = Array.isArray(state?.videos) ? state.videos : [];
+  return videos.reduce((acc, v) => acc + Math.max(0, Number(v?.votes || 0) || 0), 0);
+}
+
+function normalizeState(raw) {
+  const base = raw && typeof raw === 'object' ? { ...raw } : {};
+  const voters =
+    base.voters && typeof base.voters === 'object' && !Array.isArray(base.voters)
+      ? { ...base.voters }
+      : {};
+  const auditLog = Array.isArray(base.auditLog) ? base.auditLog.slice() : [];
+  const rawVideos = Array.isArray(base.videos)
+    ? base.videos
+    : Array.isArray(base.candidates)
+    ? base.candidates
+    : [];
+
+  const usedIds = collectUsedVideoIds([], auditLog, voters);
+  const videos = normalizeVideos(rawVideos, usedIds);
+
+  const normalizedAudit = auditLog
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => {
+      const vid = String(item.videoId || item.video_id || '').trim();
+      return {
+        ...item,
+        videoId: vid,
+        video_id: vid,
+      };
+    });
+
+  const effOpen =
+    typeof base.isOpen === 'boolean'
+      ? base.isOpen
+      : String(base.status || '').toLowerCase() === 'open';
+
+  const revealStepNum = Number(base.revealStep);
+  const revealTargetNum = Number(base.revealTargetStep);
+
+  return {
+    ...base,
+    activeSession: String(base.activeSession || 'main_2026'),
+    activeSessionLabel: String(base.activeSessionLabel || 'Live Voting 2026'),
+    isOpen: effOpen,
+    status: effOpen ? 'open' : 'closed',
+    videosHidden: Boolean(base.videosHidden),
+    showQuickCount: Boolean(base.showQuickCount),
+    showWinnerReveal: Boolean(base.showWinnerReveal),
+    countdownStartedAt: base.countdownStartedAt || null,
+    openAt: base.openAt || null,
+    closeCountdownStartedAt: base.closeCountdownStartedAt || null,
+    closeAt: base.closeAt || null,
+    revealCountdownStartedAt: base.revealCountdownStartedAt || null,
+    revealAt: base.revealAt || null,
+    revealTargetStep:
+      Number.isFinite(revealTargetNum) && revealTargetNum >= 0
+        ? Math.floor(revealTargetNum)
+        : 0,
+    revealLabel: base.revealLabel ? String(base.revealLabel) : '',
+    revealStep:
+      Number.isFinite(revealStepNum) && revealStepNum >= 0
+        ? Math.floor(revealStepNum)
+        : 0,
+    videos,
+    candidates: videos,
+    voters,
+    auditLog: normalizedAudit,
+  };
+}
+
+function applyTimeTransitions(state, nowMs = Date.now()) {
+  let changed = false;
+  const next = { ...state };
+
+  if (next.isOpen && next.closeAt) {
+    const closeMs = Date.parse(next.closeAt);
+    if (Number.isFinite(closeMs) && nowMs >= closeMs) {
+      next.isOpen = false;
+      next.status = 'closed';
+      next.closeAt = null;
+      next.closeCountdownStartedAt = null;
+      changed = true;
+    }
   }
 
-  .btn-group .btn {
-    flex: 1 1 auto;
+  if (next.openAt) {
+    const openMs = Date.parse(next.openAt);
+    if (Number.isFinite(openMs) && nowMs >= openMs) {
+      next.openAt = null;
+      next.countdownStartedAt = null;
+      changed = true;
+    }
+  }
+
+  if (next.revealAt) {
+    const revealMs = Date.parse(next.revealAt);
+    if (Number.isFinite(revealMs) && nowMs >= revealMs) {
+      const target = Math.max(0, Number(next.revealTargetStep || 0));
+      next.revealStep = Math.max(Number(next.revealStep || 0), target);
+      next.revealAt = null;
+      next.revealCountdownStartedAt = null;
+      next.revealLabel = '';
+      changed = true;
+    }
+  }
+
+  return { state: next, changed };
+}
+
+function sanitizePublicState(state, deviceId = '') {
+  const myRecord =
+    deviceId && state.voters && typeof state.voters === 'object'
+      ? state.voters[deviceId] || null
+      : null;
+
+  const myVote = myRecord
+    ? {
+        videoId: myRecord.videoId || myRecord.video_id || '',
+        video_id: myRecord.video_id || myRecord.videoId || '',
+        videoTitle: myRecord.videoTitle || '',
+        videoLabel: myRecord.videoLabel || '',
+        name: myRecord.name || '',
+        unit: myRecord.unit || '',
+        votedAt: myRecord.votedAt || '',
+      }
+    : null;
+
+  const safeVideos = (state.videos || []).map((v) => ({
+    id: v.id,
+    video_id: v.video_id || v.id,
+    order: v.order,
+    label: v.label,
+    title: v.title,
+    team: v.team,
+    desc: v.desc,
+    url: v.url,
+    votes: v.votes,
+  }));
+
+  return {
+    activeSession: state.activeSession,
+    activeSessionLabel: state.activeSessionLabel,
+    isOpen: state.isOpen,
+    status: state.isOpen ? 'open' : 'closed',
+    videosHidden: state.videosHidden,
+    showQuickCount: state.showQuickCount,
+    showWinnerReveal: state.showWinnerReveal,
+    countdownStartedAt: state.countdownStartedAt || null,
+    openAt: state.openAt || null,
+    closeCountdownStartedAt: state.closeCountdownStartedAt || null,
+    closeAt: state.closeAt || null,
+    revealCountdownStartedAt: state.revealCountdownStartedAt || null,
+    revealAt: state.revealAt || null,
+    revealTargetStep: state.revealTargetStep || 0,
+    revealLabel: state.revealLabel || '',
+    revealStep: state.revealStep || 0,
+    videos: safeVideos,
+    candidates: safeVideos,
+    hasVoted: Boolean(myRecord),
+    myVote,
+  };
+}
+
+async function loadStateWithAutoTransition(env) {
+  let row = await fetchVotingRow(env);
+  let state = normalizeState(row.state);
+  const { state: transitioned, changed } = applyTimeTransitions(state, Date.now());
+  if (changed) {
+    const saved = await patchVotingRow(env, row, transitioned);
+    if (saved) {
+      row = saved;
+      state = normalizeState(saved.state);
+    } else {
+      state = transitioned;
+    }
+  }
+  return { row, state };
+}
+
+async function mutateStateOptimistic(env, mutatorFn) {
+  for (let attempt = 0; attempt < MAX_LOCK_RETRIES; attempt++) {
+    const row = await fetchVotingRow(env);
+    const { state: baseState } = applyTimeTransitions(
+      normalizeState(row.state),
+      Date.now()
+    );
+    const nextState = await mutatorFn(baseState);
+    const normalized = normalizeState(nextState);
+    const saved = await patchVotingRow(env, row, normalized);
+    if (saved) {
+      return normalizeState(saved.state);
+    }
+    const jitter = 40 + Math.floor(Math.random() * 120);
+    await new Promise((r) => setTimeout(r, jitter));
+  }
+  throw new Error(
+    'Server sedang sibuk memproses suara lain. Silakan coba kirim ulang.'
+  );
+}
+
+function makeHttpError(status, message) {
+  const err = new Error(message);
+  err.statusCode = status;
+  return err;
+}
+
+function clearAllCountdowns(state) {
+  state.countdownStartedAt = null;
+  state.openAt = null;
+  state.closeCountdownStartedAt = null;
+  state.closeAt = null;
+  state.revealCountdownStartedAt = null;
+  state.revealAt = null;
+  state.revealLabel = '';
+}
+
+function moveVideoToOrder(videos, targetId, desiredOrder) {
+  const list = videos.slice();
+  const fromIdx = list.findIndex((v) => String(v.id) === String(targetId));
+  if (fromIdx === -1) {
+    throw makeHttpError(404, 'Video tidak ditemukan.');
+  }
+  const maxPos = list.length;
+  const clamped = Math.max(1, Math.min(maxPos, Math.floor(Number(desiredOrder) || 1)));
+  const toIdx = clamped - 1;
+  const [moved] = list.splice(fromIdx, 1);
+  list.splice(toIdx, 0, moved);
+  return list.map((v, idx) => ({ ...v, order: idx + 1 }));
+}
+
+export default async function handler(req, res) {
+  setNoCacheHeaders(res);
+
+  const env = getEnv();
+  if (!env.supabaseUrl || !env.serviceKey) {
+    return sendJson(res, 500, {
+      ok: false,
+      error: 'Konfigurasi SUPABASE_URL atau SUPABASE_SERVICE_ROLE_KEY belum lengkap.',
+    });
+  }
+
+  try {
+    if (req.method === 'GET') {
+      const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+      const deviceId = String(
+        req.headers['x-device-id'] || urlObj.searchParams.get('deviceId') || ''
+      ).trim();
+
+      const { state } = await loadStateWithAutoTransition(env);
+      const totalVotes = getTotalVotes(state);
+      return sendJson(res, 200, {
+        ok: true,
+        serverTime: new Date().toISOString(),
+        totalVotes,
+        state: sanitizePublicState(state, deviceId),
+      });
+    }
+
+    if (req.method !== 'POST') {
+      return sendJson(res, 405, { ok: false, error: 'Metode HTTP tidak didukung.' });
+    }
+
+    const body = await readBody(req);
+    const action = String(body?.action || '').trim();
+
+    // 1. Kirim suara peserta
+    if (action === 'vote') {
+      const videoId = String(body?.videoId || body?.video_id || '').trim();
+      const name = String(body?.name || '').trim();
+      const unit = String(body?.unit || '').trim();
+      const deviceId = String(
+        body?.deviceId || req.headers['x-device-id'] || ''
+      ).trim();
+      const roleRaw = String(body?.role || 'REGULER').trim().toUpperCase();
+      const role = roleRaw === 'VIP' ? 'VIP' : 'REGULER';
+
+      if (deviceId.length < 6) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Device ID tidak valid. Muat ulang halaman lalu coba lagi.',
+        });
+      }
+      if (name.length < 2) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Nama Lengkap minimal 2 karakter.',
+        });
+      }
+      if (unit.length < 2) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Unit / Bagian / Jabatan minimal 2 karakter.',
+        });
+      }
+      if (!videoId) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Pilih 1 video favorit terlebih dahulu.',
+        });
+      }
+
+      const ip = getRequestIp(req);
+      const deviceLabel = parseDeviceLabel(req.headers['user-agent']);
+
+      try {
+        const updatedState = await mutateStateOptimistic(env, async (state) => {
+          if (state.videosHidden) {
+            throw makeHttpError(403, 'Akses voting sedang ditutup oleh panitia.');
+          }
+          if (!state.isOpen) {
+            throw makeHttpError(403, 'Voting sedang ditutup oleh panitia.');
+          }
+          if (state.openAt && Date.now() < Date.parse(state.openAt)) {
+            throw makeHttpError(403, 'Voting belum dibuka, tunggu hitung mundur selesai.');
+          }
+          if (state.voters && state.voters[deviceId]) {
+            throw makeHttpError(
+              409,
+              'Perangkat ini sudah mengirimkan suara pada sesi ini.'
+            );
+          }
+
+          const targetIdx = state.videos.findIndex(
+            (v) => String(v.id) === videoId || String(v.video_id) === videoId
+          );
+          if (targetIdx === -1) {
+            throw makeHttpError(404, 'Video kandidat tidak ditemukan.');
+          }
+
+          const targetVideo = state.videos[targetIdx];
+          const permanentId = targetVideo.id;
+          const votedAt = new Date().toISOString();
+          const auditId = `aud_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+
+          const record = {
+            id: auditId,
+            deviceId,
+            deviceLabel,
+            ip,
+            name,
+            unit,
+            role,
+            videoId: permanentId,
+            video_id: permanentId,
+            videoOrder: targetVideo.order,
+            videoLabel: targetVideo.label || `VIDEO #${targetVideo.order}`,
+            videoTitle: targetVideo.title || targetVideo.label || permanentId,
+            votedAt,
+          };
+
+          const nextVideos = state.videos.map((v, i) =>
+            i === targetIdx
+              ? { ...v, votes: Math.max(0, Number(v.votes || 0)) + 1 }
+              : v
+          );
+
+          return {
+            ...state,
+            videos: nextVideos,
+            candidates: nextVideos,
+            voters: { ...(state.voters || {}), [deviceId]: record },
+            auditLog: [record, ...(state.auditLog || [])],
+          };
+        });
+
+        return sendJson(res, 200, {
+          ok: true,
+          serverTime: new Date().toISOString(),
+          totalVotes: getTotalVotes(updatedState),
+          state: sanitizePublicState(updatedState, deviceId),
+        });
+      } catch (err) {
+        const status = err.statusCode || 500;
+        let currentPublic = null;
+        try {
+          const { state } = await loadStateWithAutoTransition(env);
+          currentPublic = sanitizePublicState(state, deviceId);
+        } catch {
+          // ignore
+        }
+        return sendJson(res, status, {
+          ok: false,
+          error: err.message,
+          state: currentPublic,
+        });
+      }
+    }
+
+    // 2. Login Admin
+    if (action === 'admin_login') {
+      if (!env.adminPin) {
+        return sendJson(res, 500, {
+          ok: false,
+          error: 'ADMIN_PIN belum diatur di Environment Variables Vercel.',
+        });
+      }
+      const pin = String(body?.pin || '').trim();
+      if (!pin || !safeEqualText(pin, env.adminPin)) {
+        return sendJson(res, 401, { ok: false, error: 'PIN Admin salah.' });
+      }
+      const token = createAdminToken(env.tokenSecret);
+      const { state } = await loadStateWithAutoTransition(env);
+      return sendJson(res, 200, {
+        ok: true,
+        token,
+        serverTime: new Date().toISOString(),
+        totalVotes: getTotalVotes(state),
+        state,
+      });
+    }
+
+    // 3. Semua endpoint admin wajib terotorisasi
+    if (!isAuthorizedAdmin(req, body, env)) {
+      return sendJson(res, 401, {
+        ok: false,
+        error: 'Sesi Admin tidak valid atau sudah berakhir. Silakan login ulang.',
+      });
+    }
+
+    if (action === 'admin_state') {
+      const { state } = await loadStateWithAutoTransition(env);
+      return sendJson(res, 200, {
+        ok: true,
+        serverTime: new Date().toISOString(),
+        totalVotes: getTotalVotes(state),
+        state,
+      });
+    }
+
+    if (action !== 'admin_mutate') {
+      return sendJson(res, 400, { ok: false, error: `Aksi "${action}" tidak dikenal.` });
+    }
+
+    const subAction = String(body?.subAction || '').trim();
+    const payload = body?.payload && typeof body.payload === 'object' ? body.payload : {};
+
+    // Operasi berbahaya dengan auto-backup atomic
+    if (subAction === 'reset_votes') {
+      const { state: current } = await loadStateWithAutoTransition(env);
+      const archiveKey = makeArchiveKey('auto_reset', current.activeSession);
+      const archiveLabel = `Auto-Backup sebelum Reset — ${current.activeSessionLabel}`;
+      const resetVideos = current.videos.map((v) => ({ ...v, votes: 0 }));
+      const nextState = {
+        ...current,
+        isOpen: false,
+        status: 'closed',
+        showQuickCount: false,
+        showWinnerReveal: false,
+        revealStep: 0,
+        revealTargetStep: 0,
+        videos: resetVideos,
+        candidates: resetVideos,
+        voters: {},
+        auditLog: [],
+      };
+      clearAllCountdowns(nextState);
+      await archiveAndSwapAtomic(env, archiveKey, archiveLabel, nextState);
+      const { state: saved } = await loadStateWithAutoTransition(env);
+      return sendJson(res, 200, {
+        ok: true,
+        serverTime: new Date().toISOString(),
+        totalVotes: getTotalVotes(saved),
+        state: saved,
+      });
+    }
+
+    if (subAction === 'start_tie_runoff') {
+      const ids = Array.isArray(payload.videoIds)
+        ? payload.videoIds.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+      const uniqueIds = Array.from(new Set(ids));
+      if (uniqueIds.length < 2) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Minimal pilih 2 video yang seri untuk adu ulang.',
+        });
+      }
+      const { state: current } = await loadStateWithAutoTransition(env);
+      const tiedVideos = current.videos
+        .filter((v) => uniqueIds.includes(String(v.id)))
+        .map((v, idx) => ({ ...v, order: idx + 1, votes: 0 }));
+      if (tiedVideos.length < 2) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Video seri tidak ditemukan pada sesi aktif.',
+        });
+      }
+      const archiveKey = makeArchiveKey('auto_runoff', current.activeSession);
+      const archiveLabel = `Auto-Backup sebelum Adu Ulang Seri — ${current.activeSessionLabel}`;
+      const suffix = new Date().toISOString().slice(11, 19).replace(/:/g, '');
+      const nextState = {
+        ...current,
+        activeSession: `${current.activeSession}_runoff_${suffix}`,
+        activeSessionLabel: `${current.activeSessionLabel} (Adu Ulang Seri)`,
+        isOpen: false,
+        status: 'closed',
+        showQuickCount: false,
+        showWinnerReveal: false,
+        revealStep: 0,
+        revealTargetStep: 0,
+        videos: tiedVideos,
+        candidates: tiedVideos,
+        voters: {},
+        auditLog: [],
+      };
+      clearAllCountdowns(nextState);
+      await archiveAndSwapAtomic(env, archiveKey, archiveLabel, nextState);
+      const { state: saved } = await loadStateWithAutoTransition(env);
+      return sendJson(res, 200, {
+        ok: true,
+        serverTime: new Date().toISOString(),
+        totalVotes: getTotalVotes(saved),
+        state: saved,
+      });
+    }
+
+    if (subAction === 'save_videos' && payload.resetVotes === true) {
+      const incoming = Array.isArray(payload.videos) ? payload.videos : [];
+      if (incoming.length === 0) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Daftar video baru tidak boleh kosong.',
+        });
+      }
+      const { state: current } = await loadStateWithAutoTransition(env);
+      const usedIds = new Set();
+      const newVideos = normalizeVideos(
+        incoming.map((v, i) => ({
+          id: String(v?.id || v?.video_id || '').trim(),
+          order: Number(v?.order) > 0 ? Number(v.order) : i + 1,
+          label: String(v?.label ?? `VIDEO #${i + 1}`).trim(),
+          title: String(v?.title ?? '').trim(),
+          team: String(v?.team ?? '').trim(),
+          desc: String(v?.desc ?? '').trim(),
+          url: String(v?.url ?? '').trim(),
+          votes: 0,
+        })),
+        usedIds
+      ).filter((v) => v.url);
+
+      if (newVideos.length === 0) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Minimal harus ada 1 video dengan link valid.',
+        });
+      }
+
+      const archiveKey = makeArchiveKey('auto_bulk_reset', current.activeSession);
+      const archiveLabel = `Auto-Backup sebelum Simpan & Reset — ${current.activeSessionLabel}`;
+      const nextState = {
+        ...current,
+        isOpen: false,
+        status: 'closed',
+        showQuickCount: false,
+        showWinnerReveal: false,
+        revealStep: 0,
+        revealTargetStep: 0,
+        videos: newVideos,
+        candidates: newVideos,
+        voters: {},
+        auditLog: [],
+      };
+      clearAllCountdowns(nextState);
+      await archiveAndSwapAtomic(env, archiveKey, archiveLabel, nextState);
+      const { state: saved } = await loadStateWithAutoTransition(env);
+      return sendJson(res, 200, {
+        ok: true,
+        serverTime: new Date().toISOString(),
+        totalVotes: getTotalVotes(saved),
+        state: saved,
+      });
+    }
+
+    // Mutasi rutin langsung update JSONB voting_state.state
+    const updatedState = await mutateStateOptimistic(env, async (state) => {
+      const next = {
+        ...state,
+        videos: state.videos.map((v) => ({ ...v })),
+        voters: { ...(state.voters || {}) },
+        auditLog: (state.auditLog || []).slice(),
+      };
+      const totalVotes = getTotalVotes(next);
+
+      switch (subAction) {
+        case 'toggle_open': {
+          const isOpen = Boolean(payload.isOpen);
+          next.isOpen = isOpen;
+          next.status = isOpen ? 'open' : 'closed';
+          next.countdownStartedAt = null;
+          next.openAt = null;
+          next.closeCountdownStartedAt = null;
+          next.closeAt = null;
+          return next;
+        }
+
+        case 'trigger_countdown': {
+          const sec = Math.max(3, Math.min(30, Math.floor(Number(payload.seconds) || 5)));
+          const now = Date.now();
+          next.isOpen = true;
+          next.status = 'open';
+          next.videosHidden = false;
+          next.countdownStartedAt = new Date(now).toISOString();
+          next.openAt = new Date(now + sec * 1000).toISOString();
+          next.closeCountdownStartedAt = null;
+          next.closeAt = null;
+          return next;
+        }
+
+        case 'trigger_close_countdown': {
+          if (totalVotes <= 0) {
+            throw makeHttpError(
+              400,
+              'Tidak dapat menjalankan countdown tutup karena jumlah suara masih 0.'
+            );
+          }
+          if (!next.isOpen) {
+            throw makeHttpError(400, 'Voting saat ini sudah dalam status DITUTUP.');
+          }
+          const sec = Math.max(3, Math.min(30, Math.floor(Number(payload.seconds) || 5)));
+          const now = Date.now();
+          next.countdownStartedAt = null;
+          next.openAt = null;
+          next.closeCountdownStartedAt = new Date(now).toISOString();
+          next.closeAt = new Date(now + sec * 1000).toISOString();
+          return next;
+        }
+
+        case 'trigger_reveal_countdown': {
+          if (totalVotes <= 0) {
+            throw makeHttpError(
+              400,
+              'Tidak dapat menjalankan countdown pemenang karena jumlah suara masih 0.'
+            );
+          }
+          const sec = Math.max(1, Math.min(15, Math.floor(Number(payload.seconds) || 3)));
+          const maxStep = isBestVideoSession(next) ? 1 : 3;
+          const targetStep = Math.max(
+            1,
+            Math.min(maxStep, Math.floor(Number(payload.targetStep) || 1))
+          );
+          const now = Date.now();
+          next.revealCountdownStartedAt = new Date(now).toISOString();
+          next.revealAt = new Date(now + sec * 1000).toISOString();
+          next.revealTargetStep = targetStep;
+          next.revealLabel = String(payload.label || 'MEMBUKA PEMENANG').trim();
+          return next;
+        }
+
+        case 'reveal_all': {
+          if (totalVotes <= 0) {
+            throw makeHttpError(
+              400,
+              'Tidak dapat membuka pemenang karena jumlah suara masih 0.'
+            );
+          }
+          next.revealCountdownStartedAt = null;
+          next.revealAt = null;
+          next.revealLabel = '';
+          next.revealTargetStep = isBestVideoSession(next) ? 1 : 3;
+          next.revealStep = next.revealTargetStep;
+          return next;
+        }
+
+        case 'reset_reveal': {
+          next.revealCountdownStartedAt = null;
+          next.revealAt = null;
+          next.revealLabel = '';
+          next.revealTargetStep = 0;
+          next.revealStep = 0;
+          return next;
+        }
+
+        case 'toggle_videos_hidden': {
+          next.videosHidden = Boolean(payload.videosHidden);
+          return next;
+        }
+
+        case 'toggle_qc': {
+          next.showQuickCount = Boolean(payload.showQuickCount);
+          return next;
+        }
+
+        case 'toggle_winners': {
+          const wantShow = Boolean(payload.showWinnerReveal);
+          if (wantShow && totalVotes <= 0) {
+            throw makeHttpError(
+              400,
+              'Tidak dapat menampilkan Pemenang ke peserta karena jumlah suara masih 0.'
+            );
+          }
+          next.showWinnerReveal = wantShow;
+          return next;
+        }
+
+        case 'save_session_info': {
+          const key = String(payload.activeSession || '').trim();
+          const label = String(payload.activeSessionLabel || '').trim();
+          if (key) {
+            next.activeSession = key
+              .replace(/\s+/g, '_')
+              .replace(/[^a-zA-Z0-9_-]/g, '');
+          }
+          if (label) {
+            next.activeSessionLabel = label;
+          }
+          return next;
+        }
+
+        case 'add_video': {
+          const url = String(payload.url || '').trim();
+          if (!url) throw makeHttpError(400, 'Link video wajib diisi.');
+          const usedIds = collectUsedVideoIds(next.videos, next.auditLog, next.voters);
+          const permanentId = nextPermanentVideoId(usedIds);
+          const desiredOrder =
+            Number(payload.order) > 0
+              ? Math.floor(Number(payload.order))
+              : next.videos.length + 1;
+          const newVideo = {
+            id: permanentId,
+            video_id: permanentId,
+            order: desiredOrder,
+            label:
+              String(payload.label || '').trim() ||
+              `VIDEO #${next.videos.length + 1}`,
+            title: String(payload.title || '').trim(),
+            team: String(payload.team || '').trim(),
+            desc: String(payload.desc || '').trim(),
+            url,
+            votes: 0,
+          };
+          next.videos.push(newVideo);
+          if (Number(payload.order) > 0) {
+            next.videos = moveVideoToOrder(next.videos, permanentId, desiredOrder);
+          }
+          if (payload.autoRenumber) {
+            next.videos = renumberLabels(next.videos);
+          }
+          next.candidates = next.videos;
+          return next;
+        }
+
+        case 'edit_video': {
+          const id = String(payload.id || payload.video_id || '').trim();
+          const url = String(payload.url || '').trim();
+          if (!id) throw makeHttpError(400, 'ID video tidak valid.');
+          if (!url) throw makeHttpError(400, 'Link video tidak boleh kosong.');
+
+          const idx = next.videos.findIndex(
+            (v) => String(v.id) === id || String(v.video_id) === id
+          );
+          if (idx === -1) throw makeHttpError(404, 'Video tidak ditemukan.');
+
+          const existing = next.videos[idx];
+          // Primary Key (id / video_id) dan votes selalu terkunci
+          next.videos[idx] = {
+            ...existing,
+            id: existing.id,
+            video_id: existing.id,
+            label:
+              payload.label !== undefined
+                ? String(payload.label).trim()
+                : existing.label,
+            title:
+              payload.title !== undefined
+                ? String(payload.title).trim()
+                : existing.title,
+            team:
+              payload.team !== undefined
+                ? String(payload.team).trim()
+                : existing.team,
+            desc:
+              payload.desc !== undefined
+                ? String(payload.desc).trim()
+                : existing.desc,
+            url,
+            votes: existing.votes,
+          };
+
+          const newOrder = Number(payload.order);
+          if (Number.isFinite(newOrder) && newOrder >= 1) {
+            next.videos = moveVideoToOrder(next.videos, existing.id, newOrder);
+          }
+          if (payload.autoRenumber) {
+            next.videos = renumberLabels(next.videos);
+          }
+          next.candidates = next.videos;
+          return next;
+        }
+
+        case 'set_video_order': {
+          const id = String(payload.id || payload.video_id || '').trim();
+          const order = Number(payload.order);
+          if (!id || !Number.isFinite(order) || order < 1) {
+            throw makeHttpError(400, 'ID video atau nomor urutan tidak valid.');
+          }
+          next.videos = moveVideoToOrder(next.videos, id, order);
+          if (payload.autoRenumber) {
+            next.videos = renumberLabels(next.videos);
+          }
+          next.candidates = next.videos;
+          return next;
+        }
+
+        case 'reorder_videos': {
+          const orderedIds = Array.isArray(payload.orderedIds)
+            ? payload.orderedIds.map((x) => String(x || '').trim())
+            : [];
+          if (orderedIds.length === 0) return next;
+          const byId = new Map(next.videos.map((v) => [String(v.id), v]));
+          const reordered = [];
+          for (const id of orderedIds) {
+            if (byId.has(id)) {
+              reordered.push(byId.get(id));
+              byId.delete(id);
+            }
+          }
+          for (const leftover of byId.values()) {
+            reordered.push(leftover);
+          }
+          next.videos = reordered.map((v, idx) => ({ ...v, order: idx + 1 }));
+          if (payload.autoRenumber) {
+            next.videos = renumberLabels(next.videos);
+          }
+          next.candidates = next.videos;
+          return next;
+        }
+
+        case 'renumber_videos': {
+          next.videos = renumberLabels(next.videos);
+          next.candidates = next.videos;
+          return next;
+        }
+
+        case 'delete_video': {
+          const id = String(payload.id || payload.video_id || '').trim();
+          next.videos = next.videos
+            .filter((v) => String(v.id) !== id && String(v.video_id) !== id)
+            .map((v, idx) => ({ ...v, order: idx + 1 }));
+          if (payload.autoRenumber) {
+            next.videos = renumberLabels(next.videos);
+          }
+          next.candidates = next.videos;
+          return next;
+        }
+
+        case 'save_videos': {
+          const incoming = Array.isArray(payload.videos) ? payload.videos : [];
+          if (incoming.length === 0) {
+            throw makeHttpError(400, 'Daftar video tidak boleh kosong.');
+          }
+          const usedIds = collectUsedVideoIds(next.videos, next.auditLog, next.voters);
+          const existingById = new Map(next.videos.map((v) => [String(v.id), v]));
+          const existingByUrl = new Map(next.videos.map((v) => [String(v.url), v]));
+
+          const rebuilt = incoming
+            .map((item, idx) => {
+              const url = String(item?.url || '').trim();
+              if (!url) return null;
+              const explicitId = String(item?.id || item?.video_id || '').trim();
+              const matched =
+                (explicitId && existingById.get(explicitId)) ||
+                existingByUrl.get(url) ||
+                null;
+              const id = matched
+                ? matched.id
+                : explicitId || nextPermanentVideoId(usedIds);
+              usedIds.add(id);
+              return {
+                id,
+                video_id: id,
+                order: idx + 1,
+                label:
+                  item?.label !== undefined
+                    ? String(item.label).trim()
+                    : matched?.label || `VIDEO #${idx + 1}`,
+                title: String(item?.title || '').trim(),
+                team: String(item?.team || '').trim(),
+                desc: String(item?.desc || '').trim(),
+                url,
+                votes: matched ? matched.votes : 0,
+              };
+            })
+            .filter(Boolean);
+
+          if (rebuilt.length === 0) {
+            throw makeHttpError(400, 'Minimal harus ada 1 video dengan link valid.');
+          }
+          next.videos = rebuilt;
+          next.candidates = rebuilt;
+          return next;
+        }
+
+        case 'delete_audit_entry': {
+          const auditId = String(payload.auditId || '').trim();
+          const deviceId = String(payload.deviceId || '').trim();
+          const decrementVote = payload.decrementVote !== false;
+
+          let removedEntry = null;
+          if (auditId) {
+            const idx = next.auditLog.findIndex((x) => String(x?.id || '') === auditId);
+            if (idx !== -1) {
+              [removedEntry] = next.auditLog.splice(idx, 1);
+            }
+          }
+          if (!removedEntry && deviceId) {
+            const idx = next.auditLog.findIndex(
+              (x) => String(x?.deviceId || '') === deviceId
+            );
+            if (idx !== -1) {
+              [removedEntry] = next.auditLog.splice(idx, 1);
+            }
+          }
+          const voterKey = deviceId || String(removedEntry?.deviceId || '').trim();
+          if (voterKey && next.voters[voterKey]) {
+            if (!removedEntry) removedEntry = next.voters[voterKey];
+            delete next.voters[voterKey];
+          }
+          if (!removedEntry) {
+            throw makeHttpError(404, 'Log pemilih tidak ditemukan.');
+          }
+
+          if (decrementVote) {
+            const vidId = String(
+              removedEntry.videoId || removedEntry.video_id || ''
+            ).trim();
+            const vidIdx = next.videos.findIndex(
+              (v) => String(v.id) === vidId || String(v.video_id) === vidId
+            );
+            if (vidIdx !== -1) {
+              next.videos[vidIdx] = {
+                ...next.videos[vidIdx],
+                votes: Math.max(0, Number(next.videos[vidIdx].votes || 0) - 1),
+              };
+            }
+          }
+          next.candidates = next.videos;
+          return next;
+        }
+
+        default:
+          throw makeHttpError(400, `subAction "${subAction}" tidak dikenal.`);
+      }
+    });
+
+    return sendJson(res, 200, {
+      ok: true,
+      serverTime: new Date().toISOString(),
+      totalVotes: getTotalVotes(updatedState),
+      state: updatedState,
+    });
+  } catch (err) {
+    return sendJson(res, err.statusCode || 500, {
+      ok: false,
+      error: err.message || 'Terjadi kesalahan internal server.',
+    });
   }
 }
