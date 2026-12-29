@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./audit-panel.css?v=20261229" />
   <link rel="stylesheet" href="./style.css?v=20261229" />
 </head>
-<body data-theme="light">
+<body data-theme="dark">
   <div class="retro-bg" aria-hidden="true"></div>
   <!-- Kanvas animasi halftone cyan (aktif otomatis saat Tema Terang) -->
   <canvas id="halftoneCanvas" class="halftone-canvas" aria-hidden="true"></canvas>
@@ -19,16 +19,23 @@
   <header class="site-header">
     <div class="container header-inner">
       <div class="brand-row">
-        <div class="brand-bca-logo">
-          <img
-            src="./Logo%20BCA_Biru.webp"
-            alt="BCA"
-            decoding="async"
-          />
+        <!-- Klik 3x logo BCA untuk masuk ke menu Admin rahasia -->
+        <div class="brand-bca-logo" id="bcaLogoSecret" role="presentation">
+          <svg viewBox="0 0 180 54" xmlns="http://www.w3.org/2000/svg" aria-label="BCA">
+            <rect x="0" y="0" width="180" height="54" rx="22" fill="#f4f8ff" />
+            <rect x="20" y="9" width="36" height="36" rx="9" fill="none" stroke="#005baa" stroke-width="2.2" />
+            <ellipse cx="38" cy="21.5" rx="2.9" ry="5.8" fill="#005baa" />
+            <ellipse cx="32.5" cy="23.5" rx="2.7" ry="5.4" transform="rotate(-36 32.5 23.5)" fill="#005baa" />
+            <ellipse cx="43.5" cy="23.5" rx="2.7" ry="5.4" transform="rotate(36 43.5 23.5)" fill="#005baa" />
+            <ellipse cx="29.2" cy="27.2" rx="2.3" ry="4.4" transform="rotate(-68 29.2 27.2)" fill="#005baa" />
+            <ellipse cx="46.8" cy="27.2" rx="2.3" ry="4.4" transform="rotate(68 46.8 27.2)" fill="#005baa" />
+            <rect x="27" y="30" width="22" height="2.4" fill="#f4f8ff" />
+            <text x="38" y="40" text-anchor="middle" font-family="Arial, sans-serif" font-size="5.6" font-weight="800" fill="#005baa" letter-spacing="0.2">GRUP BCA</text>
+            <text x="66" y="38.5" font-family="'Arial Black', Arial, sans-serif" font-size="31" font-weight="900" font-style="italic" fill="#005baa" letter-spacing="0.5">BCA</text>
+          </svg>
         </div>
         <div class="brand-block">
-          <!-- Klik 3x badge ini untuk membuka menu Admin rahasia -->
-          <div class="brand-badge" id="adminSecretTrigger" role="presentation" title="BCA Serang">BCA SERANG • YEAR-END-CELEBRATION 2026</div>
+          <div class="brand-badge">BCA SERANG • YEAR-END-CELEBRATION 2026</div>
           <h1 class="brand-title">Retro Vibes, Future Strides</h1>
           <p class="brand-sub" id="sessionBadge">Memuat sesi voting...</p>
         </div>
@@ -36,7 +43,7 @@
       <div class="header-actions">
         <span class="status-pill status-closed" id="statusBadge">DITUTUP</span>
         <span class="stat-pill" id="totalVotesBadge">0 Suara</span>
-        <button type="button" class="btn btn-ghost btn-sm btn-theme-toggle" id="btnThemeToggle" title="Kembali ke tema gelap">🌙 Gelap</button>
+        <button type="button" class="btn btn-ghost btn-sm btn-theme-toggle" id="btnThemeToggle" title="Ganti tema terang / gelap">☀️ Terang</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btnOpenQr">QR Scan</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btnProjector">Proyektor</button>
       </div>
@@ -162,7 +169,7 @@
         <div class="panel-header">
           <div>
             <h2 class="section-heading" id="winnersSessionLabel">Podium Pemenang</h2>
-            <p class="muted-text">Urutan dihitung langsung dari data server Supabase. Suara seri atau 0 tidak bisa menjadi juara.</p>
+            <p class="muted-text">Urutan dihitung langsung dari data server Supabase.</p>
           </div>
           <div class="panel-header-actions" id="winnersRevealControls">
             <button type="button" class="btn btn-primary btn-sm" id="btnRevealNext">Buka Juara 3</button>
@@ -170,8 +177,6 @@
             <button type="button" class="btn btn-ghost btn-sm" id="btnResetReveal">Sembunyikan Ulang</button>
           </div>
         </div>
-
-        <div id="tieBreakBanner" class="tie-break-banner" hidden></div>
 
         <div id="podiumContainer" class="podium-grid"></div>
 
@@ -221,7 +226,6 @@
           <div class="btn-group">
             <button type="button" class="btn btn-primary" id="btnToggleOpen">Buka / Tutup Voting</button>
             <button type="button" class="btn btn-accent" id="btnCountdown5">Countdown 5s &amp; Buka</button>
-            <button type="button" class="btn btn-danger" id="btnCloseCountdown5">Countdown 5s &amp; Tutup</button>
             <button type="button" class="btn btn-gold" id="btnToggleVideosHidden">Tutup Akses Video oleh Admin</button>
             <button type="button" class="btn btn-ghost" id="btnToggleQc">Tampilkan / Sembunyikan Quick Count</button>
             <button type="button" class="btn btn-ghost" id="btnToggleWinners">Tampilkan / Sembunyikan Pemenang</button>
@@ -422,10 +426,10 @@
     </div>
   </footer>
 
-  <!-- Overlay Countdown Buka / Tutup Voting -->
+  <!-- Overlay Countdown Reveal Sebelum Voting Dibuka -->
   <div id="countdownOverlay" class="countdown-overlay" hidden>
     <div class="countdown-card">
-      <div class="countdown-tag" id="countdownTag">VOTING AKAN DIBUKA</div>
+      <div class="countdown-tag">VOTING AKAN DIBUKA</div>
       <div class="countdown-number" id="countdownNumber">5</div>
       <div class="countdown-label" id="countdownLabel">Siapkan pilihan terbaikmu!</div>
     </div>
